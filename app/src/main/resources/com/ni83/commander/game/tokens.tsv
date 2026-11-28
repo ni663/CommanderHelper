@@ -1,0 +1,865 @@
+# Every token Forge scripts (github.com/Card-Forge/forge, res/tokenscripts): script, name, colors, types, power, toughness, rules text.
+ajanis_pridemate	Ajani's Pridemate	white	Creature Cat Soldier	2	2	Whenever you gain life, put a +1/+1 counter on Ajani's Pridemate.
+all_1_1_a_stained_glass	Stained Glass	all	Artifact Creature Stained Glass	1	1	This creature is all colors.
+all_1_1_attendee	Attendee	all	Creature Attendee	1	1	This creature is all colors.
+all_1_1_human_wizard	Human Wizard	all	Creature Human Wizard	1	1	This creature is all colors.
+all_2_2_citizen	Citizen	all	Creature Citizen	2	2	This creature is all colors.
+all_2_2_elemental	Elemental	all	Creature Elemental	2	2	This creature is all colors.
+all_3_3_kavu_trample	Kavu	all	Creature Kavu	3	3	Trample\nThis creature is all colors.
+angelo	Angelo	green,white	Legendary Creature Dog	1	1	
+ashaya_the_awoken_world	Ashaya, the Awoken World	green	Legendary Creature Elemental	4	4	
+avacyn	Avacyn	white	Legendary Creature Angel	8	8	Flying, vigilance, indestructible
+axe	Axe		Artifact Equipment			Equipped creature gets +1/+0.\nEquip {2}
+b_0_0_army	Army	black	Creature Army	0	0	
+b_0_0_germ	Germ	black	Creature Germ	0	0	
+b_0_0_goblin_army	Goblin Army	black	Creature Goblin Army	0	0	
+b_0_0_orc_army	Orc Army	black	Creature Orc Army	0	0	
+b_0_0_phyrexian_germ	Phyrexian Germ	black	Creature Phyrexian Germ	0	0	
+b_0_0_sliver_army	Sliver Army	black	Creature Sliver Army	0	0	
+b_0_0_zombie_army	Zombie Army	black	Creature Zombie Army	0	0	
+b_0_1_cleric	Cleric	black	Creature Cleric	0	1	
+b_0_1_insect	Insect	black	Creature Insect	0	1	
+b_0_1_serf	Serf	black	Creature Serf	0	1	
+b_0_1_thrull	Thrull	black	Creature Thrull	0	1	
+b_0_1_wizard_snipe	Wizard	black	Creature Wizard	0	1	Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.
+b_1_1_assassin_deathtouch_haste	Assassin	black	Creature Assassin	1	1	Deathtouch, haste
+b_1_1_assassin_deathtouch_pwdestroy	Assassin	black	Creature Assassin	1	1	Deathtouch\nWhenever this creature deals damage to a planeswalker, destroy that planeswalker.
+b_1_1_assassin_lose_con	Assassin	black	Creature Assassin	1	1	Whenever this creature deals combat damage to a player, that player loses the game.
+b_1_1_assassin_menace	Assassin	black	Creature Assassin	1	1	Menace
+b_1_1_bat_flying	Bat	black	Creature Bat	1	1	Flying
+b_1_1_bird_flying_noblock	Bird	black	Creature Bird	1	1	Flying\nThis creature can't block.
+b_1_1_cat	Cat	black	Creature Cat	1	1	
+b_1_1_faerie_rogue_flying	Faerie Rogue	black	Creature Faerie Rogue	1	1	Flying
+b_1_1_fungus_noblock	Fungus	black	Creature Fungus	1	1	This creature can't block.
+b_1_1_goblin_rogue	Goblin Rogue	black	Creature Goblin Rogue	1	1	
+b_1_1_harpy_flying	Harpy	black	Creature Harpy	1	1	Flying
+b_1_1_horror	Horror	black	Creature Horror	1	1	
+b_1_1_insect	Insect	black	Creature Insect	1	1	
+b_1_1_insect_flying	Insect	black	Creature Insect	1	1	Flying
+b_1_1_insect_warrior_flying	Insect Warrior	black	Creature Insect Warrior	1	1	Flying
+b_1_1_minion	Minion	black	Creature Minion	1	1	
+b_1_1_nightmare_exile_counter	Nightmare	black	Creature Nightmare	1	1	At the beginning of combat on your turn, if a card was put into exile this turn, put a +1/+1 counter on this creature.
+b_1_1_ninja	Ninja	black	Creature Ninja	1	1	
+b_1_1_rat	Rat	black	Creature Rat	1	1	
+b_1_1_rat_deathtouch	Rat	black	Creature Rat	1	1	Deathtouch
+b_1_1_rat_lifelink	Rat	black	Creature Rat	1	1	Lifelink
+b_1_1_rat_noblock	Rat	black	Creature Rat	1	1	This creature can't block.
+b_1_1_rat_relentless	Rat	black	Creature Rat	1	1	This creature gets +1/+1 for each other Rat you control.
+b_1_1_rat_rogue	Rat Rogue	black	Creature Rat Rogue	1	1	
+b_1_1_skeleton	Skeleton	black	Creature Skeleton	1	1	
+b_1_1_skeleton_opp_life	Skeleton	black	Creature Minion	1	1	When this creature dies, each opponent gains 2 life.
+b_1_1_skeleton_regenerate	Skeleton	black	Creature Skeleton	1	1	{B}: Regenerate this creature.
+b_1_1_slug	Slug	black	Creature Slug	1	1	
+b_1_1_snail	Snail	black	Creature Snail	1	1	
+b_1_1_snake_deathtouch	Snake	black	Creature Snake	1	1	Deathtouch
+b_1_1_thrull	Thrull	black	Creature Thrull	1	1	
+b_1_1_vampire	Vampire	black	Creature Vampire	1	1	
+b_1_1_vampire_knight_lifelink	Vampire Knight	black	Creature Vampire Knight	1	1	Lifelink
+b_1_1_vampire_lifelink	Vampire	black	Creature Vampire	1	1	Lifelink
+b_1_1_vampire_rogue_lifelink	Vampire Rogue	black	Creature Vampire Rogue	1	1	Lifelink
+b_1_1_wolf_deathtouch	Wolf	black	Creature Wolf	1	1	Deathtouch
+b_1_2_a_phyrexian_wurm_deathtouch	Phyrexian Wurm	black	Artifact Creature Phyrexian Wurm	1	2	Deathtouch
+b_1_2_bat_flying_nosferatu	Bat	black	Creature Bat	1	2	Flying\n{1}{B}, Sacrifice this creature: Return an exiled card named Sengir Nosferatu to the battlefield under its owner's control.
+b_2_1_a_phyrexian_wurm_lifelink	Phyrexian Wurm	black	Artifact Creature Phyrexian Wurm	2	1	Lifelink
+b_2_1_bat_flying	Bat	black	Creature Bat	2	1	Flying
+b_2_1_cat	Cat	black	Creature Cat	2	1	
+b_2_1_skeleton	Skeleton	black	Creature Skeleton	2	1	
+b_2_1_spider_menace_reach	Spider	black	Creature Spider	2	1	Menace, reach
+b_2_1_villain_menace	Villain	black	Creature Villain	2	1	Menace
+b_2_1_warrior	Warrior	black	Creature Warrior	2	1	
+b_2_2_a_alien_angel_firststrike_vigilance	Alien Angel		Artifact Creature Alien Angel	2	2	First strike, vigilance\nWhenever an opponent casts a creature spell, this permanent isn't a creature until end of turn.
+b_2_2_a_necron_warrior	Necron Warrior	black	Artifact Creature Necron Warrior	2	2	
+b_2_2_astartes_warrior_menace	Astartes Warrior	black	Creature Astartes Warrior	2	2	Menace
+b_2_2_bird_flying	Bird	black	Creature Bird	2	2	Flying
+b_2_2_e_horror	Horror	black	Enchantment Creature Horror	2	2	
+b_2_2_e_zombie	Zombie	black	Enchantment Creature Zombie	2	2	
+b_2_2_horror	Horror	black	Creature Horror	2	2	
+b_2_2_human_rogue	Human Rogue	black	Creature Human Rogue	2	2	
+b_2_2_knight_flanking_pro_white_haste	Knight	black	Creature Knight	2	2	Flanking, haste\nProtection from white
+b_2_2_phyrexian	Phyrexian	black	Creature Phyrexian	2	2	
+b_2_2_phyrexian_zombie	Phyrexian Zombie	black	Creature Phyrexian Zombie	2	2	
+b_2_2_pirate_menace	Pirate	black	Creature Pirate	2	2	Menace
+b_2_2_rogue	Rogue	black	Creature Rogue	2	2	
+b_2_2_rogue_hexproof	Rogue	black	Creature Rogue	2	2	Hexproof (This creature can't be the target of spells or abilities your opponents control.)
+b_2_2_rogue_menace	Rogue	black	Creature Rogue	2	2	Menace
+b_2_2_romulan	Romulan	black	Creature Romulan	2	2	
+b_2_2_skeleton_pirate	Skeleton Pirate	black	Creature Skeleton Pirate	2	2	
+b_2_2_vampire_flying	Vampire	black	Creature Vampire	2	2	Flying
+b_2_2_zombie	Zombie	black	Creature Zombie	2	2	
+b_2_2_zombie_berserker	Zombie Berserker	black	Creature Zombie Berserker	2	2	
+b_2_2_zombie_decayed	Zombie	black	Creature Zombie	2	2	Decayed
+b_2_2_zombie_druid	Zombie Druid	black	Creature Zombie Druid	2	2	
+b_2_2_zombie_employee	Zombie Employee	black	Creature Zombie Employee	2	2	
+b_2_2_zombie_knight_menace	Zombie Knight	black	Creature Zombie Knight	2	2	Menace
+b_2_2_zombie_mutant	Zombie Mutant	black	Creature Zombie Mutant	2	2	
+b_2_3_vampire_flying_lifelink	Vampire	black	Creature Vampire	2	3	Flying, lifelink
+b_2_4_spider_reach	Spider	black	Creature Spider	2	4	Reach
+b_3_1_mindless_one	Mindless-One	black	Creature Mindless-One	3	1	
+b_3_3_a_dalek_menace	Dalek	black	Artifact Creature Dalek	3	3	Menace
+b_3_3_angel_flying	Angel	black	Creature Angel	3	3	Flying
+b_3_3_beast_deathtouch	Beast	black	Creature Beast	3	3	Deathtouch
+b_3_3_demon	Demon	black	Creature Demon	3	3	
+b_3_3_horror	Horror	black	Creature Horror	3	3	
+b_3_3_kavu	Kavu	black	Creature Kavu	3	3	
+b_3_3_wraith_menace	Wraith	black	Creature Wraith	3	3	Menace
+b_4_1_skeleton_menace	Skeleton	black	Creature Skeleton	4	1	Menace
+b_4_3_ogre_warrior	Ogre Warrior	black	Creature Ogre Warrior	4	3	
+b_4_4_horror	Horror	black	Creature Horror	4	4	
+b_4_4_zombie_warrior_vigilance	Zombie Warrior	black	Creature Zombie Warrior	4	4	Vigilance
+b_5_5_demon_flying	Demon	black	Creature Demon	5	5	Flying
+b_5_5_zombie_giant	Zombie Giant	black	Creature Zombie Giant	5	5	
+b_6_6_demon_flying	Demon	black	Creature Demon	6	6	Flying
+b_6_6_demon_flying_trample_aristocrat	Demon	black	Creature Demon	6	6	Flying, trample\nAt the beginning of your upkeep, sacrifice another creature. If you can't, this creature deals 6 damage to you.
+b_6_6_wurm_trample	Wurm	black	Creature Wurm	6	6	Trample
+b_aura_curse_life	Aura Curse	black	Enchantment Aura Curse			Enchant player\nAt the beginning of enchanted player's upkeep, that player loses 1 life.
+b_x_x_aetherborn	Aetherborn	black	Creature Aetherborn	*	*	
+b_x_x_demon_flying	Demon	black	Creature Demon	*	*	Flying
+b_x_x_horror	Horror	black	Creature Horror	*	*	
+b_x_x_nightmare_horror	Nightmare Horror	black	Creature Nightmare Horror	*	*	
+b_x_x_phyrexian_minion	Phyrexian Minion	black	Creature Phyrexian Minion	*	*	
+b_x_x_spirit	Spirit	black	Creature Spirit	*	*	
+b_x_x_vampire	Vampire	black	Creature Vampire	*	*	
+b_x_x_zombie	Zombie	black	Creature Zombie	*	*	
+b_x_x_zombie_horror	Zombie Horror	black	Creature Zombie Horror	*	*	
+ballistic_boulder	Ballistic Boulder		Artifact Creature Construct	2	1	Flying
+banana	Banana		Artifact			{T}, Sacrifice this artifact: Add {R} or {G}. You gain 2 life.
+bear_force_one	Vehicle		Artifact Vehicle	0	0	Flying\nThis creature gets +1/+1 for each Bear you control.\nCrew 2
+beau	Beau	blue	Legendary Creature Ox	*	*	This creature's power and toughness are each equal to the number of lands you control.
+best_shell	Best Shell		Artifact			{T}, Sacrifice this token: Destroy target creature with the greatest power.
+bg_1_1_e_snake_deathtouch	Snake	black,green	Enchantment Creature Snake	1	1	Deathtouch
+bg_1_1_insect	Insect	black,green	Creature Insect	1	1	
+bg_1_1_insect_flying	Insect	black,green	Creature Insect	1	1	Flying
+bg_1_1_pest_attack_lifegain	Pest	black,green	Creature Pest	1	1	Whenever this token attacks, you gain 1 life.
+bg_1_1_pest_lifegain	Pest	black,green	Creature Pest	1	1	When this token dies, you gain 1 life.
+bg_1_1_worm	Worm	black,green	Creature Worm	1	1	
+bg_2_1_spider_menace_reach	Spider	black,green	Creature Spider	2	1	Menace, reach
+bg_2_2_elf	Elf	black,green	Creature Elf	2	2	
+bg_2_2_wolf_garruk	Wolf	black,green	Creature Wolf	2	2	When this creature dies, put a loyalty counter on each Garruk you control.
+bg_x_x_hydra	Hydra	black,green	Creature Hydra	*	*	
+bg_x_x_spirit_warrior	Spirit Warrior	black,green	Creature Spirit Warrior	*	*	
+bling	Bling		Artifact Equipment			Equipped creature gets +1/+0.\nEquip {1}
+blue_horror	Blue Horror	blue,red	Creature Demon Horror	2	2	Whenever you cast an instant or sorcery spell, this creature deals 1 damage to any target.
+boo	Boo	red	Legendary Creature Hamster	1	1	Trample, haste
+br_1_1_goblin	Goblin	black,red	Creature Goblin	1	1	
+br_3_1_graveborn_haste	Graveborn	black,red	Creature Graveborn	3	1	Haste
+br_3_1_vampire_trample_lifelink_haste	Vampire	black,red	Creature Vampire	3	1	Trample, lifelink, haste
+br_3_6_avatar_haste_bolt	Avatar	black,red	Creature Avatar	3	6	Haste\nWhenever this creature attacks, it deals 3 damage to each opponent.
+br_5_5_elemental	Elemental	black,red	Creature Elemental	5	5	
+br_6_6_dragon_flying_menace_steal	Dragon	red,black	Creature Dragon	6	6	Flying, menace\nWhenever this creature deals combat damage to a player, gain control of target artifact that player controls.
+br_7_7_demon	Demon	black,red	Creature Demon	7	7	
+brg_3_3_cat_dragon_flying	Cat Dragon	black,red,green	Creature Cat Dragon	3	3	Flying
+butterfly	Butterfly	green	Creature Insect	1	1	Flying
+c_0_0_a_construct_total_artifacts	Construct		Artifact Creature Construct	0	0	This creature gets +1/+1 for each artifact you control.
+c_0_0_a_thopter_flying	Thopter	colorless	Artifact Creature Thopter	0	0	Flying
+c_0_1_a_egg	Egg		Artifact Creature Egg	0	1	
+c_0_1_a_goblin_construct_noblock_ping	Goblin Construct		Artifact Creature Goblin Construct	0	1	This creature can't block.\nAt the beginning of your upkeep, this creature deals 1 damage to you.
+c_0_1_a_pest	Pest		Artifact Creature Pest	0	1	
+c_0_1_a_prism	Prism		Artifact Creature Prism	0	1	
+c_0_1_eldrazi_spawn_sac	Eldrazi Spawn		Creature Eldrazi Spawn	0	1	Sacrifice this creature: Add {C}.
+c_0_2_a_wall_defender	Wall		Artifact Creature Wall	0	2	Defender
+c_0_3_wall_defender_reach	Wall		Creature Wall	0	3	Defender, reach
+c_0_4_a_wall_defender	Wall		Artifact Creature Wall	0	4	Defender
+c_0_4_wall_defender	Wall		Creature Wall	0	4	Defender
+c_10_10_eldrazi	Eldrazi		Creature Eldrazi	10	10	
+c_1_1_a_borg	Borg		Artifact Creature Borg	1	1	
+c_1_1_a_construct	Construct		Artifact Creature Construct	1	1	
+c_1_1_a_construct_defender	Construct		Artifact Creature Construct	1	1	Defender
+c_1_1_a_drone_flying_blockflying	Drone		Artifact Creature Drone	1	1	Flying\nThis token can block only creatures with flying.
+c_1_1_a_gnome	Gnome		Artifact Creature Gnome	1	1	
+c_1_1_a_insect_flying	Insect		Artifact Creature Insect	1	1	Flying
+c_1_1_a_myr	Myr		Artifact Creature Myr	1	1	
+c_1_1_a_pentavite_flying	Pentavite		Artifact Creature Pentavite	1	1	Flying
+c_1_1_a_phyrexian_mite_toxic_noblock	Phyrexian Mite		Artifact Creature Phyrexian Mite	1	1	Toxic 1\nThis creature can't block.
+c_1_1_a_phyrexian_myr	Phyrexian Myr		Artifact Creature Phyrexian Myr	1	1	
+c_1_1_a_robot	Robot		Artifact Creature Robot	1	1	
+c_1_1_a_robot_flying	Robot		Artifact Creature Robot	1	1	Flying
+c_1_1_a_robot_hero_flying	Robot Hero		Artifact Creature Robot Hero	1	1	Flying
+c_1_1_a_sculpture_treasure	Sculpture Treasure		Artifact Creature Sculpture Treasure	1	1	{T}, Sacrifice this token: Add one mana of any color.
+c_1_1_a_servo	Servo		Artifact Creature Servo	1	1	
+c_1_1_a_snake_poison	Snake		Artifact Creature Snake	1	1	Whenever this creature deals damage to a player, that player gets a poison counter.
+c_1_1_a_soldier	Soldier		Artifact Creature Soldier	1	1	
+c_1_1_a_tetravite_flying_noenchant	Tetravite		Artifact Creature Tetravite	1	1	Flying\nThis creature can't be enchanted.
+c_1_1_a_thopter_flying	Thopter	colorless	Artifact Creature Thopter	1	1	Flying
+c_1_1_a_triskelavite_flying_ammo	Triskelavite		Artifact Creature Triskelavite	1	1	Flying\nSacrifice this creature: It deals 1 damage to any target.
+c_1_1_e_shrine	Shrine	colorless	Enchantment Creature Shrine	1	1	
+c_1_1_eldrazi_scion_sac	Eldrazi Scion		Creature Eldrazi Scion	1	1	Sacrifice this creature: Add {C}.
+c_1_1_eldrazi_sliver_sac	Eldrazi Sliver		Creature Eldrazi Sliver	1	1	Sacrifice this creature: Add {C}.
+c_1_1_gamer	Gamer		Creature Gamer	1	1	
+c_1_1_hero	Hero		Creature Hero	1	1	
+c_1_1_pilot_crewbuff	Pilot		Creature Pilot	1	1	This creature crews Vehicles as though its power were 2 greater.
+c_1_1_pilot_crewsaddlebuff	Pilot		Creature Pilot	1	1	This creature saddles Mounts and crews Vehicles as though its power were 2 greater.
+c_1_1_sand	Sand		Creature Sand	1	1	
+c_1_1_shapeshifter_changeling	Shapeshifter		Creature Shapeshifter	1	1	Changeling (This token is every creature type.)
+c_1_1_sliver	Sliver		Creature Sliver	1	1	
+c_1_1_spirit	Spirit		Creature Spirit	1	1	
+c_1_1_spirit_lifelink_haste	Spirit		Creature Spirit	1	1	Lifelink\nHaste
+c_1_1_spirit_spiritshadow	Spirit		Creature Spirit	1	1	This token can't block or be blocked by non-Spirit creatures.
+c_2_1_a_robot_hero_flying	Robot Hero		Artifact Creature Robot Hero	2	1	Flying
+c_2_2_a_assembly_worker	Assembly-Worker		Artifact Creature Assembly-Worker	2	2	
+c_2_2_a_construct	Construct		Artifact Creature Construct	2	2	
+c_2_2_a_drone_deathtouch_leavedrain	Drone		Artifact Creature Drone	2	2	Deathtouch\nWhen this creature leaves the battlefield, each opponent loses 2 life and you gain 2 life.
+c_2_2_a_robot	Robot		Artifact Creature Robot	2	2	
+c_2_2_a_robot_villain	Robot Villain		Artifact Creature Robot Villain	2	2	
+c_2_2_a_spawn	Spawn		Artifact Creature Spawn	2	2	
+c_2_2_homunculus	Homunculus		Creature Homunculus	2	2	
+c_2_2_pincher	Pincher		Creature Pincher	2	2	
+c_2_2_scarecrow	Scarecrow		Artifact Creature Scarecrow	2	2	
+c_2_2_shapeshifter_changeling	Shapeshifter		Creature Shapeshifter	2	2	Changeling (This token is every creature type.)
+c_2_2_spirit	Spirit		Creature Spirit	2	2	
+c_2_2_teddy_bear	Teddy Bear		Creature Teddy Bear	2	2	
+c_3_2_a_vehicle_crew_1	Vehicle		Artifact Vehicle	3	2	Crew 1
+c_3_2_eldrazi_horror	Eldrazi Horror		Creature Eldrazi Horror	3	2	
+c_3_2_shapeshifter_changeling	Shapeshifter		Creature Shapeshifter	3	2	Changeling (This token is every creature type.)
+c_3_3_a_golem	Golem		Artifact Creature Golem	3	3	
+c_3_3_a_golem_flying	Golem		Artifact Creature Golem	3	3	Flying
+c_3_3_a_golem_trample	Golem		Artifact Creature Golem	3	3	Trample
+c_3_3_a_golem_vigilance	Golem		Artifact Creature Golem	3	3	Vigilance
+c_3_3_a_illusion	Illusion		Artifact Creature Illusion	3	3	
+c_3_3_a_phyrexian_golem	Phyrexian Golem		Artifact Creature Phyrexian Golem	3	3	
+c_3_3_a_phyrexian_wurm_deathtouch	Phyrexian Wurm		Artifact Creature Phyrexian Wurm	3	3	Deathtouch
+c_3_3_a_phyrexian_wurm_lifelink	Phyrexian Wurm		Artifact Creature Phyrexian Wurm	3	3	Lifelink
+c_3_3_a_robot	Robot		Artifact Creature Robot	3	3	
+c_3_3_a_zombie	Zombie		Artifact Creature Zombie	3	3	
+c_3_3_e_a_golem	Golem		Enchantment Artifact Creature Golem	3	3	
+c_3_4_a_gargoyle_flying	Gargoyle		Artifact Creature Gargoyle	3	4	Flying
+c_4_3_a_spacecraft_illusion_flying	Spacecraft Illusion		Artifact Creature Spacecraft Illusion	4	3	Flying
+c_4_4_a_construct	Construct		Artifact Creature Construct	4	4	
+c_4_4_a_construct_flying_haste	Construct		Artifact Creature Construct	4	4	Flying, haste
+c_4_4_a_golem	Golem		Artifact Creature Golem	4	4	
+c_4_4_a_robot_noblock	Robot		Artifact Creature Robot	4	4	This creature can't block.
+c_4_4_a_scarecrow_vigilance	Scarecrow		Artifact Creature Scarecrow	4	4	Vigilance
+c_4_4_dragon_flying	Dragon		Creature Dragon	4	4	Flying
+c_4_4_eldrazi_angel_flying_vigilance	Eldrazi Angel		Creature Eldrazi Angel	4	4	Flying\nVigilance
+c_4_6_a_golem	Golem		Artifact Creature Golem	4	6	
+c_5_5_a_djinn_flying	Djinn		Artifact Creature Djinn	5	5	Flying
+c_5_5_giant_teddy_bear	Giant Teddy Bear		Creature Giant Teddy Bear	5	5	
+c_6_12_a_construct_trample	Construct		Artifact Creature Construct	6	12	Trample
+c_6_6_a_beast	Beast		Artifact Creature Beast	6	6	
+c_7_7_eldrazi_annihilator	Eldrazi		Creature Eldrazi	7	7	Annihilator 1 (Whenever this creature attacks, defending player sacrifices a permanent.)
+c_9_9_a_golem	Golem		Artifact Creature Golem	9	9	
+c_a_blood_draw	Blood		Artifact Blood			{1}, {T}, Discard a card, Sacrifice this token: Draw a card.
+c_a_clue_draw	Clue		Artifact Clue			{2}, Sacrifice this token: Draw a card.
+c_a_food_sac	Food		Artifact Food			{2}, {T}, Sacrifice this token: You gain 3 life.
+c_a_gold_sac	Gold		Artifact Gold			Sacrifice this token: Add one mana of any color.
+c_a_hat_sac	Hat		Artifact Hat			{1}, {T}, Sacrifice this artifact: Create a 1/1 white Rabbit creature token.
+c_a_junk_sac_exileplay	Junk		Artifact Junk			{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.
+c_a_lander_sac_search	Lander		Artifact Lander			{2}, {T}, Sacrifice this token: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.
+c_a_map_sac_explore	Map		Artifact Map			{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on that creature, then put the card back or put it into your graveyard.)
+c_a_mutagen_sac	Mutagen		Artifact Mutagen			{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.
+c_a_pizza_sac	Pizza		Artifact Food			{2}, {T}, Sacrifice this token: You gain 6 life.
+c_a_powerstone	Powerstone	colorless	Artifact Powerstone			{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.
+c_a_treasure_sac	Treasure		Artifact Treasure			{T}, Sacrifice this token: Add one mana of any color.
+c_a_vibranium	Vibranium	colorless	Artifact Vibranium			Indestructible\n{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.
+c_e_entropy_sac_chaos	Entropy		Enchantment Entropy			Sacrifice this enchantment: Chaos ensues. Activate only as a sorcery.
+c_e_omenpath_sac_planeswalk	Omenpath		Enchantment Omenpath			Sacrifice this enchantment: Planeswalk. Activate only as a sorcery.
+c_e_shard_draw	Shard		Enchantment Shard			{2}, Sacrifice this token: Scry 1, then draw a card.
+c_x_x_a_construct	Construct		Artifact Creature Construct	*	*	
+c_x_x_a_golem	Golem		Artifact Creature Golem	*	*	
+c_x_x_a_golem_haste	Golem		Artifact Creature Golem	*	*	Haste
+c_x_x_a_horror	Horror		Artifact Creature Horror	*	*	
+c_x_x_a_phyrexian_horror	Phyrexian Horror		Artifact Creature Phyrexian Horror	*	*	
+c_x_x_a_sculpture_total_sculptures	Sculpture		Artifact Creature Sculpture	*	*	This creature's power and toughness are each equal to the number of sculptures you control.
+c_x_x_shapeshifter_changeling_deathtouch	Shapeshifter		Creature Shapeshifter	*	*	Changeling, deathtouch
+cadet	Cadet		Creature Wizard Soldier	2	2	
+carnivore	Carnivore	red	Creature Beast	3	1	
+cherubael	Cherubael	black	Legendary Creature Demon	4	4	Flying
+cloud_sprite	Cloud Sprite	blue	Creature Faerie	1	1	Flying\nCloud Sprite can block only creatures with flying.
+colossal_dreadmaw	Colossal Dreadmaw	green	Creature Dinosaur	6	6	Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)
+contract	Contract	white	Enchantment Aura			Enchant creature\nWhenever enchanted creature attacks, it gets +2/+0 until end of turn if it's attacking one of your opponents. Otherwise, its controller loses 2 life.
+cordyceps_infected	Cordyceps Infected	black	Creature Fungus Zombie	1	1	
+covert_sunglasses	Covert Sunglasses		Artifact Equipment			Equipped creature can’t be blocked.\nEquip {2}{W/U}
+cragflame	Cragflame		Legendary Artifact Equipment			Equipped creature gets +1/+1 and has vigilance, trample, and haste.\nEquip {2}
+darkstar	Darkstar	white,black	Legendary Creature Dog	2	2	
+doombot	Doombot		Artifact Creature Robot Villain	3	3	
+dungeon_of_the_mad_mage	Dungeon of the Mad Mage		Dungeon			Yawning Portal — You gain 1 life. (Leads to: Dungeon Level)\nDungeon Level — Scry 1. (Leads to: Goblin Bazaar, Twisted Caverns)\nGoblin Bazaar — Create a Treasure token. (Leads to: Lost Level)\nTwisted Caverns — Target creature can't attack until your next turn. (Leads to: Lost Level)\nLost Level — Scry 2. (Leads to: Runestone Caverns, Muiral's Graveyard)\nRunestone Caverns — Exile the top two cards of your library. You may play them. (Leads to: Deep Mines)\nMuiral's Graveyard — Create two 1/1 black Skeleton creature tokens. (Leads to: Deep Mines)\nDeep Mines — Scry 3. (Leads to: Mad Wizard's Lair)\nMad Wizard's Lair — Draw three cards and reveal them. You may cast one of them without paying its mana cost.
+etherium_cell	Etherium Cell		Artifact			{T}, Sacrifice this artifact: Add one mana of any color.
+everywhere	Everywhere		Land Plains Island Swamp Mountain Forest			
+feather	Feather	red	Artifact			{1}, {T}, Sacrifice this artifact: Return target Phoenix card from your graveyard to the battlefield tapped.
+festering_goblin	Festering Goblin	black	Creature Zombie Goblin	1	1	When this token dies, target creature gets -1/-1 until end of turn.
+first_mate_ragavan	First Mate Ragavan	red	Legendary Creature Monkey	2	1	
+g_0_0_hydra	Hydra	green	Creature Hydra	0	0	
+g_0_0_ooze_trample	Ooze	green	Creature Ooze	0	0	Trample
+g_0_1_dinosaur_egg	Dinosaur Egg	green	Creature Dinosaur Egg	0	1	
+g_0_1_egg_defender	Egg	green	Creature Egg	0	1	Defender
+g_0_1_plant	Plant	green	Creature Plant	0	1	
+g_0_1_sheep	Sheep	green	Creature Sheep	0	1	
+g_0_2_plant_defender	Plant	green	Creature Plant	0	2	Defender
+g_1_1_ape	Ape	green	Creature Ape	1	1	
+g_1_1_boar_food	Boar	green	Creature Boar	1	1	When this token dies, create a Food token.
+g_1_1_cat	Cat	green	Creature Cat	1	1	
+g_1_1_dog	Dog	green	Creature Dog	1	1	
+g_1_1_elf	Elf	green	Creature Elf	1	1	
+g_1_1_elf_druid_g	Elf Druid	green	Creature Elf Druid	1	1	{T}: Add {G}.
+g_1_1_elf_g	Elf	green	Creature Elf	1	1	{T}: Add {G}.
+g_1_1_elf_warrior	Elf Warrior	green	Creature Elf Warrior	1	1	
+g_1_1_forest_dryad	Forest Dryad	green	Land Creature Forest Dryad	1	1	({T}: Add {G}.)
+g_1_1_forest_dryad_squirrel	Forest Dryad Squirrel	green	Land Creature Forest Dryad Squirrel	1	1	({T}: Add {G}.)
+g_1_1_frog	Frog	green	Creature Frog	1	1	
+g_1_1_hippo	Hippo	green	Creature Hippo	1	1	
+g_1_1_human_monk_g	Human Monk	green	Creature Human Monk	1	1	{T}: Add {G}.
+g_1_1_insect	Insect	green	Creature Insect	1	1	
+g_1_1_insect_flying_deathtouch	Insect	green	Creature Insect	1	1	Flying, deathtouch
+g_1_1_insect_infect	Insect	green	Creature Insect	1	1	Infect (This creature deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)
+g_1_1_ooze	Ooze	green	Creature Ooze	1	1	
+g_1_1_phyrexian_insect_infect	Phyrexian Insect	green	Creature Phyrexian Insect	1	1	Infect (This creature deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)
+g_1_1_phyrexian_saproling	Phyrexian Saproling	green	Creature Phyrexian Saproling	1	1	
+g_1_1_plant	Plant	green	Creature Plant	1	1	
+g_1_1_saproling	Saproling	green	Creature Saproling	1	1	
+g_1_1_snake	Snake	green	Creature Snake	1	1	
+g_1_1_snake_deathtouch	Snake	green	Creature Snake	1	1	Deathtouch
+g_1_1_spike	Spike	green	Creature Spike	1	1	
+g_1_1_splinter_flying_cum	Splinter	green	Creature Splinter	1	1	Flying\nCumulative upkeep {G}
+g_1_1_squirrel	Squirrel	green	Creature Squirrel	1	1	
+g_1_1_tyranid	Tyranid	green	Creature Tyranid	1	1	
+g_1_1_wolf_sound_the_call	Wolf	green	Creature Wolf	1	1	This creature gets +1/+1 for each card named Sound the Call in each graveyard.
+g_1_2_spider_reach	Spider	green	Creature Spider	1	2	Reach
+g_1_3_e_spider_reach	Spider	green	Enchantment Creature Spider	1	3	Reach (This creature can block creatures with flying.)
+g_2_1_spider_reach	Spider	green	Creature Spider	2	1	Reach
+g_2_1_varmint	Varmint	green	Creature Varmint	2	1	
+g_2_2_alien_salamander_islandwalk	Alien Salamander	green	Creature Alien Salamander	2	2	Islandwalk
+g_2_2_bear	Bear	green	Creature Bear	2	2	
+g_2_2_beast	Beast	green	Creature Beast	2	2	
+g_2_2_bird_landfall	Bird	green	Creature Bird	2	2	Whenever a land you control enters, this token gets +1/+0 until end of turn.
+g_2_2_boar	Boar	green	Creature Boar	2	2	
+g_2_2_cat	Cat	green	Creature Cat	2	2	
+g_2_2_cat_haste	Cat	green	Creature Cat	2	2	Haste
+g_2_2_cat_warrior_forestwalk	Cat Warrior	green	Creature Cat Warrior	2	2	Forestwalk
+g_2_2_elemental	Elemental	green	Creature Elemental	2	2	
+g_2_2_gorilla	Gorilla	green	Creature Gorilla	2	2	
+g_2_2_lizard	Lizard	green	Creature Lizard	2	2	
+g_2_2_monkey	Monkey	green	Creature Monkey	2	2	
+g_2_2_ooze	Ooze	green	Creature Ooze	2	2	
+g_2_2_ooze_mitotic	Ooze	green	Creature Ooze	2	2	When this creature dies, create two 1/1 green Ooze creature tokens.
+g_2_2_sheep	Sheep	green	Creature Sheep	2	2	
+g_2_2_spider_reach	Spider	green	Creature Spider	2	2	Reach
+g_2_2_wolf	Wolf	green	Creature Wolf	2	2	
+g_2_3_antelope_forestwalk	Antelope	green	Creature Antelope	2	3	Forestwalk
+g_2_5_treefolk_shaman	Treefolk Shaman	green	Creature Treefolk Shaman	2	5	
+g_3_1_boar	Boar	green	Creature Boar	3	1	
+g_3_1_dog_vigilance	Dog	green	Creature Dog	3	1	Vigilance
+g_3_2_cat_shroud	Cat	green	Creature Cat	3	2	Shroud
+g_3_3_ape	Ape	green	Creature Ape	3	3	
+g_3_3_badger	Badger	green	Creature Badger	3	3	
+g_3_3_beast	Beast	green	Creature Beast	3	3	
+g_3_3_boar	Boar	green	Creature Boar	3	3	
+g_3_3_centaur	Centaur	green	Creature Centaur	3	3	
+g_3_3_centaur_pro_black	Centaur	green	Creature Centaur	3	3	Protection from black
+g_3_3_dinosaur	Dinosaur	green	Creature Dinosaur	3	3	
+g_3_3_dinosaur_trample	Dinosaur	green	Creature Dinosaur	3	3	Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)
+g_3_3_e_centaur	Centaur	green	Enchantment Creature Centaur	3	3	
+g_3_3_elemental	Elemental	green	Creature Elemental	3	3	
+g_3_3_elephant	Elephant	green	Creature Elephant	3	3	
+g_3_3_elk	Elk	green	Creature Elk	3	3	
+g_3_3_forest_tentacle	Forest Tentacle	green	Land Creature Forest Tentacle	3	3	(This token has "{T}: Add {G}." It's affected by summoning sickness until your next turn.)
+g_3_3_frog_lizard	Frog Lizard	green	Creature Frog Lizard	3	3	
+g_3_3_hippo	Hippo	green	Creature Hippo	3	3	
+g_3_3_insect	Insect	green	Creature Insect	3	3	
+g_3_3_mutant_deathtouch	Mutant	green	Creature Mutant	3	3	Deathtouch
+g_3_3_ooze	Ooze	green	Creature Ooze	3	3	
+g_3_3_phyrexian_beast_toxic	Phyrexian Beast	green	Creature Phyrexian Beast	3	3	Toxic 1
+g_3_3_raccoon	Raccoon	green	Creature Raccoon	3	3	
+g_3_3_tyranid_warrior_trample	Tyranid Warrior	green	Creature Tyranid Warrior	3	3	Trample
+g_3_4_treefolk_reach	Treefolk	green	Creature Treefolk	3	4	Reach
+g_4_2_beast	Beast	green	Creature Beast	4	2	
+g_4_2_plant_warrior_reach	Plant Warrior	green	Creature Plant Warrior	4	2	Reach
+g_4_4_bear	Bear	green	Creature Bear	4	4	
+g_4_4_beast	Beast	green	Creature Beast	4	4	
+g_4_4_beast_trample	Beast	green	Creature Beast	4	4	Trample
+g_4_4_elemental	Elemental	green	Creature Elemental	4	4	
+g_4_4_fungus_beast_trample	Fungus Beast	green	Creature Fungus Beast	4	4	Trample
+g_4_4_ox	Ox	green	Creature Ox	4	4	
+g_4_4_phyrexian_beast	Phyrexian Beast	green	Creature Phyrexian Beast	4	4	
+g_4_4_rhino_trample	Rhino	green	Creature Rhino	4	4	Trample
+g_4_4_rhino_warrior	Rhino Warrior	green	Creature Rhino Warrior	4	4	
+g_4_4_troll_warrior_trample	Troll Warrior	green	Creature Troll Warrior	4	4	Trample
+g_4_4_wurm	Wurm	green	Creature Wurm	4	4	
+g_4_5_spirit	Spirit	green	Creature Spirit	4	5	
+g_5_3_elemental	Elemental	green	Creature Elemental	5	3	
+g_5_4_snake	Snake	green	Creature Snake	5	4	
+g_5_5_beast	Beast	green	Creature Beast	5	5	
+g_5_5_beast_trample	Beast	green	Creature Beast	5	5	Trample
+g_5_5_elephant	Elephant	green	Creature Elephant	5	5	
+g_5_5_tyranid	Tyranid	green	Creature Tyranid	5	5	
+g_5_5_wurm	Wurm	green	Creature Wurm	5	5	
+g_5_5_wurm_trample	Wurm	green	Creature Wurm	5	5	Trample
+g_6_1_insect_shroud	Insect	green	Creature Insect	6	1	Shroud (It can't be the target of spells or abilities.)
+g_6_6_wurm	Wurm	green	Creature Wurm	6	6	
+g_7_7_elemental_trample	Elemental	green	Creature Elemental	7	7	Trample
+g_7_7_giant	Giant	green	Creature Giant	7	7	
+g_x_x_dinosaur_beast_trample	Dinosaur Beast	green	Creature Dinosaur Beast	*	*	Trample
+g_x_x_dinosaur_trample	Dinosaur	green	Creature Dinosaur	*	*	Trample
+g_x_x_elemental	Elemental	green	Creature Elemental	*	*	
+g_x_x_elephant_resurgence	Elephant	green	Creature Elephant	*	*	This creature's power and toughness are each equal to the number of creature cards in its controller's graveyard.
+g_x_x_fungus_dinosaur	Fungus Dinosaur	green	Creature Fungus Dinosaur	*	*	
+g_x_x_hydra	Hydra	green	Creature Hydra	*	*	
+g_x_x_ooze	Ooze	green	Creature Ooze	*	*	
+g_x_x_ooze_gutter_grime	Ooze	green	Creature Ooze	*	*	This creature's power and toughness are each equal to the number of slime counters on Gutter Grime.
+g_x_x_phyrexian_horror	Phyrexian Horror	green	Creature Phyrexian Horror	*	*	
+g_x_x_phyrexian_wurm_trample_toxic	Phyrexian Wurm	green	Creature Phyrexian Wurm	*	*	Trample, toxic 1.
+g_x_x_saproling_burst	Saproling	green	Creature Saproling	*	*	This creature's power and toughness are each equal to the number of fade counters on Saproling Burst.
+g_x_x_spirit	Spirit	green	Creature Spirit	*	*	
+g_x_x_treefolk	Treefolk	green	Creature Treefolk	*	*	
+g_x_x_treefolk_reach_total_lands	Treefolk	green	Creature Treefolk	*	*	This creature's power and toughness are each equal to the number of lands you control.
+g_x_x_treefolk_warrior_total_forests	Treefolk Warrior	green	Creature Treefolk Warrior	*	*	This token's power and toughness are each equal to the number of Forests you control.
+g_x_x_wurm	Wurm	green	Creature Wurm	*	*	
+g_x_y_ooze_types_graveyard	Ooze	green	Creature Ooze	*	*+1	This creature's power is equal to the number of card types among cards in your graveyard and its toughness is equal to that number plus 1.
+galactus	Galactus	black	Legendary Creature Elder Alien	16	16	Flying, trample\nWhenever Galactus attacks, destroy target land.
+goldmeadow_harrier	Goldmeadow Harrier	white	Creature Kithkin Soldier	1	1	{W}, {T}: Tap target creature.
+gu_0_0_fractal	Fractal	green,blue	Creature Fractal	0	0	
+gu_1_1_snake	Snake	green,blue	Creature Snake	1	1	
+gu_2_2_drake_flying	Drake	green,blue	Creature Drake	2	2	Flying
+guenhwyvar	Guenhwyvar	green	Legendary Creature Cat	4	1	Trample
+gw_1_1_alien_insect_flying	Alien Insect	green,white	Creature Alien Insect	1	1	Flying
+gw_1_1_citizen	Citizen	green,white	Creature Citizen	1	1	
+gw_1_1_elf_warrior	Elf Warrior	green,white	Creature Elf Warrior	1	1	
+gw_1_1_human_citizen	Human Citizen	green,white	Creature Human Citizen	1	1	
+gw_1_1_human_soldier_training	Human Soldier	white,green	Creature Human Soldier	1	1	Training (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)
+gw_1_1_kithkin	Kithkin	green,white	Creature Kithkin	1	1	
+gw_2_2_elf_knight_vigilance	Elf Knight	white,green	Creature Elf Knight	2	2	Vigilance
+gw_3_3_phyrexian_hydra_lifelink	Phyrexian Hydra	white,green	Creature Phyrexian Hydra	3	3	Lifelink
+gw_3_3_phyrexian_hydra_reach	Phyrexian Hydra	white,green	Creature Phyrexian Hydra	3	3	Reach
+gw_8_8_elemental_vigilance	Elemental	green,white	Creature Elemental	8	8	Vigilance
+gw_x_x_elemental_total_creatures	Elemental	green,white	Creature Elemental	*	*	This creature's power and toughness are each equal to the number of creatures you control.
+hornet	Hornet	colorless	Artifact Creature Insect	1	1	Flying, Haste
+icingdeath_frost_tongue	Icingdeath, Frost Tongue	white	Legendary Artifact Equipment			Equipped creature gets +2/+0.\nWhenever equipped creature attacks, tap target creature defending player controls.\nEquip {2}
+icy_manalith	Icy Manalith	colorless	Snow Artifact			{T}: Add one mana of any color.
+incubator_c_0_0_a_phyrexian	Incubator		Artifact Incubator	0	0	{2}: Transform this token.
+incubator_dark_confidant	Incubator Dark Confidant		Artifact Incubator	2	1	{2}: Transform this artifact.
+jumblebones	Jumblebones	black	Legendary Creature Skeleton	2	1	This creature can't block.\nWhen this creature leaves the battlefield, return target card named Ozox, the Clattering King from your graveyard to your hand.
+kaldra	Kaldra		Legendary Creature Avatar	4	4	
+karox_bladewing	Karox Bladewing	red	Legendary Creature Dragon	4	4	Flying
+keimi	Keimi	black,green	Legendary Creature Frog	3	3	Whenever you cast an enchantment spell, each opponent loses 1 life and you gain 1 life.
+kelp	Kelp	blue	Creature Plant Wall	0	1	Defender
+kobolds_of_kher_keep	Kobolds of Kher Keep	red	Creature Kobold	0	1	
+komas_coil	Koma's Coil	blue	Creature Serpent	3	3	
+land_mine	Land Mine		Artifact			{R}, Sacrifice this artifact: It deals 2 damage to target attacking creature without flying.
+laserbeak	Laserbeak	blue	Legendary Artifact Creature Robot	2	2	Flying, hexproof
+lightning_rager	Lightning Rager	red	Creature Elemental	5	1	Trample, Haste\nAt the beginning of the end step, sacrifice this creature.
+llanowar_elves	Llanowar Elves	green	Creature Elf Druid	1	1	{T}: Add {G}.
+lost_mine_of_phandelver	Lost Mine of Phandelver		Dungeon			Cave Entrance — Scry 1. (Leads to: Goblin Lair, Mine Tunnels)\nGoblin Lair — Create a 1/1 red Goblin creature token. (Leads to: Storeroom, Dark Pool)\nMine Tunnels — Create a Treasure token. (Leads to: Dark Pool, Fungi Cavern)\nStoreroom — Put a +1/+1 counter on target creature. (Leads to: Temple of Dumathoin)\nDark Pool — Each opponent loses 1 life and you gain 1 life. (Leads to: Temple of Dumathoin)\nFungi Cavern — Target creature gets -4/-0 until your next turn. (Leads to: Temple of Dumathoin)\nTemple of Dumathoin — Draw a card.
+lotus	Lotus		Artifact			{T}, Sacrifice this token: Add three mana of any one color.
+marit_lage	Marit Lage	black	Legendary Creature Avatar	20	20	Flying, indestructible
+mark_of_the_rani	Mark of the Rani	red	Enchantment Aura			Enchant creature\nEnchanted creature gets +2/+2 and is goaded.
+mask	Mask	white	Enchantment Aura			Enchant permanent\nUmbra armor
+mechtitan	Mechtitan	all	Legendary Artifact Creature Construct	10	10	Mechtitan is all colors.\nFlying, vigilance, trample, lifelink, haste
+metallic_sliver	Metallic Sliver		Artifact Creature Sliver	1	1	
+meteorite	Meteorite		Artifact			When Meteorite enters, it deals 2 damage to any target.\n{T}: Add one mana of any color.
+minor_demon	Minor Demon	black,red	Creature Demon	1	1	
+moloid	Moloid	green	Creature Minion	1	1	Whenever this token attacks, you may mill a card.
+mowu	Mowu	green	Legendary Creature Dog	3	3	
+munitions	Munitions		Artifact			When this token leaves the battlefield, it deals 2 damage to any target.
+murf	Murf	green	Legendary Creature Ooze Slug	0	1	Indestructible
+nalaar_aetherjet	Nalaar Aetherjet		Artifact Vehicle	*	*	Flying\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This token becomes an artifact creature until end of turn.)
+neuroflux_heirloom	Neuroflux Heirloom		Artifact Equipment			Equipped creature gets +1/+1.\nEquip {2}
+new_planet	New Planet		Land Planet			{T}: Add one mana of any color.
+ornithopter	Ornithopter		Artifact Creature Thopter	0	2	Flying
+phobos	Phobos	red	Legendary Creature Horse	3	2	
+plaguebearer_of_nurgle	Plaguebearer of Nurgle	black	Creature Demon	1	3	
+porthos	Porthos	green	Legendary Creature Dog	1	1	
+primo_the_indivisible	Primo, the Indivisible	green,blue	Legendary Creature Fractal	0	0	
+r_0_0_a_gremlin	Gremlin	red	Artifact Creature Gremlin	0	0	
+r_0_1_elemental_rekindling_phoenix	Elemental	red	Creature Elemental	0	1	At the beginning of your upkeep, sacrifice this creature and return target card named Rekindling Phoenix from your graveyard to the battlefield. It gains haste until end of turn.
+r_0_2_dragon_egg_defender_hatches_dragon	Dragon Egg	red	Creature Dragon Egg	0	2	Defender\nWhen this token dies, create a 2/2 red Dragon creature token with flying. It has "{R}: This token gets +1/+0 until end of turn."
+r_1_1_alien_haste_must_attack	Alien	red	Creature Alien	1	1	Haste\nThis token attacks each combat if able.
+r_1_1_balloon_flying	Balloon	red	Creature Balloon	1	1	Flying
+r_1_1_brainiac	Brainiac	red	Creature Brainiac	1	1	
+r_1_1_devil_burn	Devil	red	Creature Devil	1	1	When this creature dies, it deals 1 damage to any target.
+r_1_1_dinosaur_haste	Dinosaur	red	Creature Dinosaur	1	1	Haste
+r_1_1_dwarf	Dwarf	red	Creature Dwarf	1	1	
+r_1_1_elemental	Elemental	red	Creature Elemental	1	1	
+r_1_1_elemental_cat_haste	Elemental Cat	red	Creature Elemental Cat	1	1	Haste
+r_1_1_elemental_haste	Elemental	red	Creature Elemental	1	1	Haste
+r_1_1_elemental_ping	Elemental	red	Creature Elemental	1	1	Whenever this creature becomes tapped, it deals 1 damage to target player.
+r_1_1_employee	Employee	red	Creature Employee	1	1	
+r_1_1_goblin	Goblin	red	Creature Goblin	1	1	
+r_1_1_goblin_all_attack	Goblin	red	Creature Goblin	1	1	Creatures you control attack each combat if able.
+r_1_1_goblin_haste	Goblin	red	Creature Goblin	1	1	Haste
+r_1_1_goblin_noblock	Goblin	red	Creature Goblin	1	1	This creature can't block.
+r_1_1_goblin_scout_mountainwalk	Goblin Scout	red	Creature Goblin Scout	1	1	Mountainwalk
+r_1_1_goblin_wizard_prowess	Goblin Wizard	red	Creature Goblin Wizard	1	1	Prowess
+r_1_1_gremlin	Gremlin	red	Creature Gremlin	1	1	
+r_1_1_hamster	Hamster	red	Creature Hamster	1	1	
+r_1_1_human	Human	red	Creature Human	1	1	
+r_1_1_human_haste	Human	red	Creature Human	1	1	Haste
+r_1_1_mercenary_tappump	Mercenary	red	Creature Mercenary	1	1	{T}: Target creature you control gets +1/+0 until end of turn. Activate only as a sorcery.
+r_1_1_monk_prowess	Monk	red	Creature Monk	1	1	Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)
+r_1_1_officer	Officer	red	Creature Officer	1	1	
+r_1_1_performer_flying	Performer	red	Creature Performer	1	1	Flying
+r_1_1_performer_flying_haste	Performer	red	Creature Performer	1	1	Flying, haste
+r_1_1_phyrexian_goblin	Phyrexian Goblin	red	Creature Phyrexian Goblin	1	1	
+r_1_1_phyrexian_goblin_haste	Phyrexian Goblin	red	Creature Phyrexian Goblin	1	1	Haste
+r_1_1_pirate_menace_haste	Pirate	red	Creature Pirate	1	1	Menace\nHaste
+r_1_1_pirate_noblock_all_attack	Pirate	red	Creature Pirate	1	1	This creature can't block.\nCreatures you control attack each combat if able.
+r_1_1_satyr_noblock	Satyr	red	Creature Satyr	1	1	This creature can't block.
+r_1_1_soldier	Soldier	red	Creature Soldier	1	1	
+r_1_1_soldier_haste	Soldier	red	Creature Soldier	1	1	Haste
+r_1_1_survivor	Survivor	red	Creature Survivor	1	1	
+r_1_1_warrior	Warrior	red	Creature Warrior	1	1	
+r_1_1_wizard_mana_restrict	Wizard	red	Creature Wizard	1	1	{T}: Add {R}. Spend this mana only to cast a planeswalker spell.
+r_2_1_dwarf_berserker	Dwarf Berserker	red	Creature Dwarf Berserker	2	1	
+r_2_1_elemental_trample_haste	Elemental	red	Creature Elemental	2	1	Trample, haste
+r_2_1_goblin_haste	Goblin	red	Creature Goblin	2	1	Haste
+r_2_1_human_wizard	Human Wizard	red	Creature Human Wizard	2	1	
+r_2_1_klingon_warrior_haste	Klingon Warrior	red	Creature Klingon Warrior	2	1	Haste
+r_2_2_alien_warrior	Alien Warrior	red	Creature Alien Warrior	2	2	
+r_2_2_dragon_flying_firebreathing	Dragon	red	Creature Dragon	2	2	Flying\n{R}: This token gets +1/+0 until end of turn.
+r_2_2_dwarf	Dwarf	red	Creature Dwarf	2	2	
+r_2_2_goblin_shaman_treasure	Goblin Shaman	red	Creature Goblin Shaman	2	2	Whenever this creature attacks, create a Treasure token.
+r_2_2_gremlin	Gremlin	red	Creature Gremlin	2	2	
+r_2_2_human_knight_trample_haste	Human Knight	red	Creature Human Knight	2	2	Trample, haste
+r_2_2_imp_burn_opp	Imp	red	Creature Imp	2	2	When this creature dies, it deals 2 damage to each opponent.
+r_2_2_mutant	Mutant	red	Creature Mutant	2	2	
+r_2_2_rebel	Rebel	red	Creature Rebel	2	2	
+r_2_2_soldier	Soldier	red	Creature Soldier	2	2	
+r_2_2_soldier_firebending_1	Soldier	red	Creature Soldier	2	2	Firebending 1 (Whenever this token attacks, add {R}. This mana lasts until end of combat.)
+r_2_2_spirit_menace	Spirit	red	Creature Spirit	2	2	Menace
+r_2_2_warrior_haste_coward	Warrior	red	Creature Warrior	2	2	Haste\nCowards can't block Warriors.
+r_2_3_demon_berserker_menace	Demon Berserker	red	Creature Demon Berserker	2	3	Menace
+r_2_3_minotaur	Minotaur	red	Creature Minotaur	2	3	
+r_2_3_minotaur_haste	Minotaur	red	Creature Minotaur	2	3	Haste
+r_3_1_a_construct_haste	Construct	red	Artifact Creature Construct	3	1	Haste
+r_3_1_dinosaur	Dinosaur	red	Creature Dinosaur	3	1	
+r_3_1_e_elemental_haste	Elemental	red	Enchantment Creature Elemental	3	1	Haste
+r_3_1_elemental	Elemental	red	Creature Elemental	3	1	
+r_3_1_elemental_haste	Elemental	red	Creature Elemental	3	1	Haste
+r_3_1_elemental_shaman	Elemental Shaman	red	Creature Elemental Shaman	3	1	
+r_3_1_elemental_shaman_haste	Elemental Shaman	red	Creature Elemental Shaman	3	1	Haste
+r_3_1_elemental_trample_haste	Elemental	red	Creature Elemental	3	1	Trample, haste
+r_3_1_knight	Knight	red	Creature Knight	3	1	
+r_3_2_wolf	Wolf	red	Creature Wolf	3	2	
+r_3_3_ape_villain_haste	Ape Villain	red	Creature Ape Villain	3	3	Haste
+r_3_3_elemental	Elemental	red	Creature Elemental	3	3	
+r_3_3_fighter_first_strike	Fighter	red	Creature Fighter	3	3	First strike
+r_3_3_ogre	Ogre	red	Creature Ogre	3	3	
+r_3_3_spawn	Spawn	red	Creature Spawn	3	3	
+r_4_2_pirate_noblock	Pirate	red	Creature Pirate	4	2	This creature can't block.
+r_4_4_bird_flying	Bird	red	Creature Bird	4	4	Flying
+r_4_4_devil_haste_treasure	Devil	red	Creature Devil	4	4	When this creature dies, create a Treasure token.
+r_4_4_dinosaur_dragon_flying	Dinosaur Dragon	red	Creature Dinosaur Dragon	4	4	Flying
+r_4_4_dragon_elemental_flying_prowess	Dragon Elemental	red	Creature Dragon Elemental	4	4	Flying\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)
+r_4_4_dragon_flying	Dragon	red	Creature Dragon	4	4	Flying
+r_4_4_dragon_flying_firebending_4	Dragon	red	Creature Dragon	4	4	Flying\nFirebending 4 (Whenever this token attacks, add {R}{R}{R}{R}. This mana lasts until end of combat.)
+r_4_4_giant	Giant	red	Creature Giant	4	4	
+r_4_4_giant_bird	Giant Bird	red	Creature Giant Bird	4	4	
+r_4_4_hellion	Hellion	red	Creature Hellion	4	4	
+r_4_4_hellion_haste	Hellion	red	Creature Hellion	4	4	Haste (This creature can attack and {T} as soon as it comes under your control.)
+r_4_4_ogre	Ogre	red	Creature Ogre	4	4	
+r_4_4_scorpion_dragon_flying_haste	Scorpion Dragon	red	Creature Scorpion Dragon	4	4	Flying, haste
+r_5_5_dragon_flying	Dragon	red	Creature Dragon	5	5	Flying
+r_5_5_dragon_spirit_flying	Dragon Spirit	red	Creature Dragon Spirit	5	5	Flying
+r_6_6_dragon_flying	Dragon	red	Creature Dragon	6	6	Flying
+r_7_1_elemental_trample_haste	Elemental	red	Creature Elemental	7	1	Trample, Haste
+r_8_8_lizard	Lizard	red	Creature Lizard	8	8	
+r_x_1_elemental_trample_haste	Elemental	red	Creature Elemental	*	1	Trample, haste
+r_x_1_phyrexian_horror_trample_haste	Phyrexian Horror	red	Creature Phyrexian Horror	*	1	Trample, haste
+r_x_x_dragon_illusion_flying_haste	Dragon Illusion	red	Creature Dragon Illusion	*	*	Flying, haste
+r_x_x_elemental	Elemental	red	Creature Elemental	*	*	
+r_x_x_elemental_trample_grave_exile	Elemental	red	Creature Elemental	*	*	Trample\nThis creature's power and toughness are each equal to the number of instant and sorcery cards in your graveyard, plus the number of cards with flashback you own in exile.
+rabid_sheep	Rabid Sheep	green	Creature Sheep	2	2	
+ragavan	Ragavan	red	Legendary Creature Monkey	2	1	
+ravage	Ravage	black	Legendary Artifact Creature Robot	3	3	Menace, deathtouch
+redwing	Redwing	blue	Legendary Creature Bird Scout	1	1	Flying\nWhenever Redwing attacks, surveil 1.
+reliquary_dragon	Reliquary Dragon	all	Creature Dragon	4	4	This token is all colors.\nFlying, lifelink\nWhen this token enters, it deals 3 damage to any target.
+replicated_ring	Replicated Ring		Snow Artifact			{T}: Add one mana of any color.
+rg_1_1_dragon_flying_devour	Dragon	red,green	Creature Dragon	1	1	Flying, devour 2 (As this enters, you may sacrifice any number of creatures. This creature enters with twice that many +1/+1 counters on it.)
+rg_1_1_goblin_warrior	Goblin Warrior	red,green	Creature Goblin Warrior	1	1	
+rg_2_2_satyr_haste	Satyr	red,green	Creature Satyr	2	2	Haste
+rg_2_2_worm_noblock	Worm	red,green	Creature Worm	2	2	This token can't block.
+rg_4_4_beast_trample	Beast	red,green	Creature Beast	4	4	Trample
+rg_4_4_giant_warrior_haste	Giant Warrior	red,green	Creature Giant Warrior	4	4	Haste
+rg_5_4_dragon_spirit_damagesac	Dragon Spirit	red,green	Creature Dragon Spirit	5	4	When this creature deals damage, sacrifice it.
+rg_5_5_elemental	Elemental	red,green	Creature Elemental	5	5	
+rg_a_heartwood	Heartwood	red,green	Artifact Heartwood			{T}: Add {R} or {G}.
+rgw_1_1_sand_warrior	Sand Warrior	red,green,white	Creature Sand Warrior	1	1	
+rgw_8_8_beast	Beast	red,green,white	Creature Beast	8	8	
+riptide_replicator	ChosenType		Creature	*	*	
+rock	Rock		Artifact Equipment			Equipped creature has "{1}, {T}, Sacrifice Rock: This creature deals 2 damage to any target."\nEquip {1}
+role_cursed	Cursed		Enchantment Aura Role			Enchant creature\nEnchanted creature is 1/1.
+role_huntsman	Huntsman		Enchantment Aura Role			Enchant creature\nEnchanted creature gets +1/+1 and has "{T}: Add {G}."
+role_monster	Monster		Enchantment Aura Role			Enchant creature\nEnchanted creature gets +1/+1 and has trample.
+role_questing	Questing		Enchantment Aura Role			Enchant creature\nEnchanted creature has vigilance, deathtouch, haste, "This creature can't be blocked by creatures with power 2 or less," "Combat damage that would be dealt by creatures you control can't be prevented," and "Whenever this creature deals combat damage to an opponent, it deals that much damage to target planeswalker that player controls."
+role_royal	Royal		Enchantment Aura Role			Enchant creature\nEnchanted creature gets +1/+1 and has ward {1}. (Whenever enchanted creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)
+role_sorcerer	Sorcerer		Enchantment Aura Role			Enchant creature\nEnchanted creature gets +1/+1 and has "Whenever this creature attacks, scry 1."
+role_virtuous	Virtuous		Enchantment Aura Role			Enchant creature\nEnchanted creature gets +1/+1.\nEnchanted creature gets +1/+1 for each enchantment you control.
+role_wicked	Wicked		Enchantment Aura Role			Enchant creature\nEnchanted creature gets +1/+1.\nWhen this token is put into a graveyard, each opponent loses 1 life.
+role_young_hero	Young Hero		Enchantment Aura Role			Enchant creature\nEnchanted creature has "Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it."
+rw_1_1_goblin_soldier	Goblin Soldier	red,white	Creature Goblin Soldier	1	1	
+rw_1_1_soldier	Soldier	red,white	Creature Soldier	1	1	
+rw_1_1_soldier_haste	Soldier	red,white	Creature Soldier	1	1	Haste
+rw_1_2_human_rogue_haste_damage	Human Rogue	red,white	Creature Human Rogue	1	2	Haste\nWhen this creature enters, it deals 1 damage to any target.
+rw_2_1_human_cleric_lifelink_haste	Human Cleric	red,white	Creature Human Cleric	2	1	Lifelink, haste
+rw_2_2_dinosaur_cat	Dinosaur Cat	red,white	Creature Dinosaur Cat	2	2	
+rw_2_2_dinosaur_flying_haste	Dinosaur	red,white	Creature Dinosaur	2	2	Flying,haste
+rw_2_2_spirit	Spirit	red,white	Creature Spirit	2	2	
+rw_3_1_human_warrior_trample_haste	Human Warrior	red,white	Creature Human Warrior	3	1	Trample, haste
+rw_3_2_spirit	Spirit	red,white	Creature Spirit	3	2	
+rw_3_2_warrior_symbiotic_attack	Warrior	red,white	Creature Warrior	3	2	Whenever this creature and at least one other creature token attack, put a +1/+1 counter on this creature.
+rw_4_4_a_golem	Golem	red,white	Artifact Creature Golem	4	4	
+sanctum	Sanctum		Land			{T}: Add one mana of any color.
+scion_of_the_deep	Scion of the Deep	blue	Legendary Creature Octopus	8	8	
+scrap	Scrap		Artifact			
+selenias_curse	Selenia's Curse	black	Legendary Enchantment Aura Curse			Enchant player\nIf enchanted player would lose life, they lose twice that much life instead.
+settlement	Settlement	green	Enchantment Aura			Enchant land\nEnchanted land has "{T}: Add one mana of any color."
+shell	Shell		Artifact			{T}, Sacrifice this token: It deals 2 damage to any target.
+smaug	Smaug	red	Legendary Creature Dragon	6	6	Flying, haste\nWhen this creature dies, create fourteen Treasure tokens.
+smoke_blessing	Smoke Blessing	red	Enchantment Aura			Enchant creature\nWhen enchanted creature dies, it deals 1 damage to its controller and you create a Treasure token.
+spark_elemental	Spark Elemental	red	Creature Elemental	3	1	Trample, haste\nAt the beginning of the end step, sacrifice Spark Elemental.
+spawn_of_azar	Spawn of Azar	black	Creature Spawn	*	*	Swampwalk
+stangg_twin	Stangg Twin	red,green	Legendary Creature Human Warrior	3	4	
+star	Star		Artifact			{T}, Sacrifice this token: Target creature gains deathtouch and indestructible until end of turn.
+stone_boulder	Stone Boulder		Artifact Creature Wall	3	1	Defender
+stoneforged_blade	Stoneforged Blade		Artifact Equipment			Indestructible\nEquipped creature gets +5/+5 and has double strike.\nEquip {0}.
+storm_crow	Storm Crow	blue	Creature Bird	1	2	Flying
+sturdy_shield	Sturdy Shield		Artifact Equipment			Equipped creature gets +1/+2.\nEquip {2}
+sword	Sword		Artifact Equipment			Equipped creature gets +1/+1.\nEquip {2}
+syr_acha	Syr Acha	red	Legendary Artifact Creature Food Knight	1	1	{2}, {T}, Sacrifice this token: You gain 3 life. Until end of turn, if you would draw a card, draw two cards instead.
+tamiyos_notebook	Tamiyo's Notebook		Legendary Artifact Book			Spells you cast cost {2} less to cast.\n{T}: Draw a card.
+the_atropal	The Atropal	black	Legendary Creature God Horror	4	4	Deathtouch
+the_blackjack	The Blackjack		Legendary Artifact Vehicle	3	3	Flying, crew 2
+the_hollow_sentinel	The Hollow Sentinel		Legendary Artifact Creature Phyrexian Golem	3	3	
+the_tiger_god	The Tiger God	green	Legendary Creature Cat God	4	4	The Tiger God can't be blocked by more than one creature.
+the_void	The Void	black	Legendary Creature Horror Villain	5	5	Flying, indestructible\nThe Void attacks each combat if able.
+tiny	Tiny	green	Legendary Creature Dog Detective	2	2	Trample
+tomb_of_annihilation	Tomb of Annihilation		Dungeon			Trapped Entry — Each player loses 1 life. (Leads to: Veils of Fear, Oubliette)\nVeils of Fear — Each player loses 2 life unless they discard a card. (Leads to: Sandfall Cell)\nSandfall Cell — Each player loses 2 life unless they sacrifice a creature, artifact, or land. (Leads to: Cradle of the Death God)\nOubliette — Discard a card and sacrifice a creature, an artifact, and a land. (Leads to: Cradle of the Death God)\nCradle of the Death God — Create The Atropal, a legendary 4/4 black God Horror creature token with deathtouch.
+tombspawn	Tombspawn	black	Creature Zombie	2	2	Haste
+toskis_coil	Toski's Coil		Artifact Creature Phyrexian Serpent Squirrel	1	1	Whenever this creature deals combat damage to a player, draw a card.
+tuktuk_the_returned	Tuktuk the Returned		Legendary Artifact Creature Goblin Golem	5	5	
+twin	Twin		Artifact Creature Construct	*	*	
+u_0_0_alien	Alien	blue	Creature Alien	0	0	
+u_0_0_elemental	Elemental	blue	Creature Elemental	0	0	
+u_0_1_a_homunculus	Homunculus	blue	Artifact Creature Homunculus	0	1	
+u_0_1_starfish	Starfish	blue	Creature Starfish	0	1	
+u_0_2_illusion_mesmerize	Illusion	blue	Creature Illusion	0	2	Whenever this creature blocks a creature, that creature doesn't untap during its controller's next untap step.
+u_0_3_crab	Crab	blue	Creature Crab	0	3	
+u_1_0_elemental	Elemental	blue	Creature Elemental	1	0	
+u_1_1_a_thopter_flying	Thopter	blue	Artifact Creature Thopter	1	1	Flying
+u_1_1_beeble	Beeble	blue	Creature Beeble	1	1	
+u_1_1_bird_flying	Bird	blue	Creature Bird	1	1	Flying
+u_1_1_bird_flying_blockflying	Bird	blue	Creature Bird	1	1	Flying\nThis creature can block only creatures with flying.
+u_1_1_bird_flying_vigilance	Bird	blue	Creature Bird	1	1	Flying, vigilance
+u_1_1_bird_illusion_flying	Bird Illusion	blue	Creature Bird Illusion	1	1	Flying
+u_1_1_camarid	Camarid	blue	Creature Camarid	1	1	
+u_1_1_faerie_dragon_flying	Faerie Dragon	blue	Creature Faerie Dragon	1	1	Flying
+u_1_1_faerie_flying	Faerie	blue	Creature Faerie	1	1	Flying
+u_1_1_faerie_flying_blockflying	Faerie	blue	Creature Faerie	1	1	Flying\nThis token can block only creatures with flying.
+u_1_1_faerie_spy_flying_haste_draw	Faerie	blue	Creature Faerie	1	1	Flying, haste\nWhenever this creature deals combat damage to a player, draw a card.
+u_1_1_fish	Fish	blue	Creature Fish	1	1	
+u_1_1_fish_unblockable	Fish	blue	Creature Fish	1	1	This creature can't be blocked.
+u_1_1_human_wizard	Human Wizard	blue	Creature Human Wizard	1	1	
+u_1_1_illusion	Illusion	blue	Creature Illusion	1	1	
+u_1_1_illusion_flying	Illusion	blue	Creature Illusion	1	1	Flying
+u_1_1_illusion_other_illusions	Illusion	blue	Creature Illusion	1	1	This creature gets +1/+0 for each other Illusion you control.
+u_1_1_jellyfish_flying	Jellyfish	blue	Creature Jellyfish	1	1	Flying
+u_1_1_kraken_trample	Kraken	blue	Creature Kraken	1	1	Trample
+u_1_1_merfolk	Merfolk	blue	Creature Merfolk	1	1	
+u_1_1_merfolk_hexproof	Merfolk	blue	Creature Merfolk	1	1	Hexproof (This creature can't be the target of spells or abilities your opponents control.)
+u_1_1_merfolk_wizard	Merfolk Wizard	blue	Creature Merfolk Wizard	1	1	
+u_1_1_ninja_unblockable	Ninja	blue	Creature Ninja	1	1	This creature can't be blocked.
+u_1_1_spirit_flying	Spirit	blue	Creature Spirit	1	1	Flying
+u_1_1_squid_islandwalk	Squid	blue	Creature Squid	1	1	Islandwalk (This creature can't be blocked as long as defending player controls an Island.)
+u_1_1_tentacle	Tentacle	blue	Creature Tentacle	1	1	
+u_1_1_tyranid_gargoyle_flying	Tyranid Gargoyle	blue	Creature Tyranid Gargoyle	1	1	Flying
+u_1_1_wizard_countersac	Wizard	blue	Creature Wizard	1	1	{1}, Sacrifice this creature: Counter target noncreature spell unless its controller pays {1}.
+u_1_1_wizard_flying	Wizard	blue	Creature Wizard	1	1	Flying
+u_1_2_moonfolk_flying	Moonfolk	blue	Creature Moonfolk	1	2	Flying
+u_2_1_a_myr	Myr	blue	Artifact Creature Myr	2	1	
+u_2_1_a_phyrexian_myr	Phyrexian Myr	blue	Artifact Creature Phyrexian Myr	2	1	
+u_2_1_ninja	Ninja	blue	Creature Ninja	2	1	
+u_2_2_bird_flying	Bird	blue	Creature Bird	2	2	Flying
+u_2_2_djinn_monk_flying	Djinn Monk	blue	Creature Djinn Monk	2	2	Flying
+u_2_2_drake_flying	Drake	blue	Creature Drake	2	2	Flying
+u_2_2_e_bird_flying	Bird	blue	Enchantment Creature Bird	2	2	Flying
+u_2_2_elemental_flying	Elemental	blue	Creature Elemental	2	2	Flying
+u_2_2_homunculus	Homunculus	blue	Creature Homunculus	2	2	
+u_2_2_illusion	Illusion	blue	Creature Illusion	2	2	
+u_2_2_illusion_illusory	Illusion	blue	Creature Illusion	2	2	When this creatures becomes the target of a spell, sacrifice it.
+u_2_2_shapeshifter_changeling	Shapeshifter	blue	Creature Shapeshifter	2	2	Changeling (This token is every creature type.)
+u_2_2_spirit_vigilance_drawcounter	Spirit	blue	Creature Spirit	2	2	Vigilance\nWhenever you draw a card, put a +1/+1 counter on this creature.
+u_2_2_wizard	Wizard	blue	Creature Wizard	2	2	
+u_3_2_reflection	Reflection	blue	Creature Reflection	3	2	
+u_3_3_a_robot_warrior	Robot Warrior	blue	Artifact Creature Robot Warrior	3	3	
+u_3_3_angel_flying	Angel	blue	Creature Angel	3	3	Flying
+u_3_3_fish_hatches_whale	Fish	blue	Creature Fish	3	3	When this token dies, create a 6/6 blue Whale creature token with "When this token dies, create a 9/9 blue Kraken creature token."
+u_3_3_illusion_villain	Illusion Villain	blue	Creature Illusion Villain	3	3	
+u_3_3_shark	Shark	blue	Creature Shark	3	3	
+u_3_3_weird_defender_flying	Weird	blue	Creature Weird	3	3	Defender, flying
+u_4_3_salamander_warrior	Salamander Warrior	blue	Creature Salamander Warrior	4	3	
+u_4_4_elemental_bird_flying	Elemental Bird	blue	Creature Elemental Bird	4	4	Flying
+u_4_4_giant_wizard	Giant Wizard	blue	Creature Giant Wizard	4	4	
+u_4_4_sphinx_flying	Sphinx	blue	Creature Sphinx	4	4	Flying
+u_5_5_dragon_spirit_flying	Dragon Spirit	blue	Creature Dragon Spirit	5	5	Flying
+u_5_5_wall_defender	Wall	blue	Creature Wall	5	5	Defender
+u_6_5_leviathan_hexproof	Leviathan	blue	Creature Leviathan	6	5	Hexproof
+u_6_6_whale_hatches_kraken	Whale	blue	Creature Whale	6	6	When this token dies, create a 9/9 blue Kraken creature token.
+u_8_8_kraken	Kraken	blue	Creature Kraken	8	8	
+u_8_8_kraken_hexproof	Kraken	blue	Creature Kraken	8	8	Hexproof
+u_8_8_leviathan_hexproof	Leviathan	blue	Creature Leviathan	8	8	Hexproof
+u_8_8_octopus	Octopus	blue	Creature Octopus	8	8	
+u_9_9_kraken	Kraken	blue	Creature Kraken	9	9	
+u_empower	Token	blue	Planeswalker			[-1]: Surveil 1.\n[-3]: Draw a card.
+u_empower_jace	Jace	blue	Planeswalker Jace			[-1]: Surveil 1.\n[-3]: Draw a card.
+u_m1_m1_squid	Squid	blue	Creature Squid	-1	-1	
+u_x_x_dog_illusion_cardsinhand	Dog Illusion	blue	Creature Dog Illusion	*	*	This creature's power and toughness are each equal to twice the number of cards in your hand.
+u_x_x_illusion	Illusion	blue	Creature Illusion	*	*	
+u_x_x_orb_flying	Orb	blue	Creature Orb	*	*	Flying
+u_x_x_shark_flying	Shark	blue	Creature Shark	*	*	Flying
+u_x_x_spirit_flying	Spirit	blue	Creature Spirit	*	*	Flying
+u_x_x_zombie	Zombie	blue	Creature Zombie	*	*	
+ub_1_1_faerie_flying	Faerie	blue,black	Creature Faerie	1	1	Flying
+ub_1_1_faerie_rogue_flying	Faerie Rogue	blue,black	Creature Faerie Rogue	1	1	Flying
+ub_1_1_horror_flying	Horror	blue,black	Creature Horror	1	1	Flying
+ub_1_1_zombie_wizard	Zombie Wizard	blue,black	Creature Zombie Wizard	1	1	
+ub_2_2_zombie_rogue	Zombie Rogue	blue,black	Creature Zombie Rogue	2	2	
+ub_2_3_nightmare_mill	Nightmare	blue,black	Creature Nightmare	2	3	Whenever this creature attacks or blocks, each opponent exiles the top two cards of their library.
+ub_x_x_zombie_menace	Zombie	blue,black	Creature Zombie	*	*	Menace
+undercity	Undercity		Dungeon Undercity			You can't enter this dungeon unless you "venture into Undercity."\nSecret Entrance — Search your library for a basic land card, reveal it, put it into your hand, then shuffle. (Leads to: Forge, Lost Well)\nForge — Put two +1/+1 counters on target creature. (Leads to: Trap!, Arena)\nLost Well — Scry 2. (Leads to: Arena, Stash)\nTrap! — Target player loses 5 life. (Leads to: Archives)\nArena — Goad target creature. (Leads to: Archives, Catacombs)\nStash — Create a Treasure token. (Leads to: Catacombs)\nArchives — Draw a card. (Leads to: Throne of the Dead Three)\nCatacombs — Create a 4/1 black Skeleton creature token with menace. (Leads to: Throne of the Dead Three)\nThrone of the Dead Three — Reveal the top ten cards of your library. Put a creature card from among them onto the battlefield with three +1/+1 counters on it. It gains hexproof until your next turn. Then shuffle.
+ur_1_1_elemental	Elemental	blue,red	Creature Elemental	1	1	
+ur_1_1_insect_flying_haste	Insect	blue,red	Creature Insect	1	1	Flying, haste
+ur_1_1_otter_prowess	Otter	blue,red	Creature Otter	1	1	Prowess
+ur_3_3_elemental_flying	Elemental	blue,red	Creature Elemental	3	3	Flying
+ur_4_4_elemental	Elemental	blue,red	Creature Elemental	4	4	
+ur_5_5_elemental_flying	Elemental	blue,red	Creature Elemental	5	5	Flying
+ur_x_x_elemental_flying_haste	Elemental	blue,red	Creature Elemental	*	*	Flying, haste
+ur_x_x_weird	Weird	blue,red	Creature Weird	*	*	
+urami	Urami	black	Legendary Creature Demon Spirit	5	5	Flying
+vecna	Vecna	black	Legendary Creature Zombie God	8	8	Indestructible
+voja	Voja	white,green	Legendary Creature Wolf	2	2	
+voja_fenstalker	Voja Fenstalker	white,green	Legendary Creature Wolf	5	5	Trample
+voja_friend_to_elves	Voja, Friend to Elves	white,green	Legendary Creature Wolf	3	3	
+volos_journal	Volo's Journal		Legendary Artifact Book			Hexproof\nWhenever you cast a creature spell, note one of its creature types that hasn't been noted for Volo's Journal.
+volraths_laboratory	ChosenType		Creature	2	2	
+w_0_0_spirit_flying	Spirit	white	Creature Spirit	0	0	Flying
+w_0_1_caribou	Caribou	white	Creature Caribou	0	1	
+w_0_1_deserter	Deserter	white	Creature Deserter	0	1	
+w_0_1_goat	Goat	white	Creature Goat	0	1	
+w_0_1_human_nophasingin	Human	white	Creature Human	0	1	Permanents can't phase in.
+w_0_3_wall_defender	Wall	white	Creature Wall	0	3	Defender
+w_0_4_wall_defender	Wall	white	Creature Wall	0	4	Defender
+w_0_4_wall_defender_flying	Wall	white	Creature Wall	0	4	Defender,flying
+w_1_1_a_clown_robot	Clown Robot	white	Artifact Creature Clown Robot	1	1	
+w_1_1_a_toy	Toy	white	Artifact Creature Toy	1	1	
+w_1_1_ally	Ally	white	Creature Ally	1	1	
+w_1_1_bird_flying	Bird	white	Creature Bird	1	1	Flying
+w_1_1_bird_soldier_flying	Bird Soldier	white	Creature Bird Soldier	1	1	Flying
+w_1_1_cat	Cat	white	Creature Cat	1	1	
+w_1_1_cat_bird_flying	Cat Bird	white	Creature Cat Bird	1	1	Flying
+w_1_1_cat_lifelink	Cat	white	Creature Cat	1	1	Lifelink
+w_1_1_cat_loyalty	Cat	white	Creature Cat	1	1	{T}: Put a loyalty counter on each planeswalker you control.
+w_1_1_cat_soldier_vigilance	Cat Soldier	white	Creature Cat Soldier	1	1	Vigilance
+w_1_1_citizen	Citizen	white	Creature Citizen	1	1	
+w_1_1_cleric_lifelink	Cleric	white	Creature Cleric	1	1	Lifelink
+w_1_1_dog	Dog	white	Creature Dog	1	1	
+w_1_1_e_glimmer	Glimmer	white	Enchantment Creature Glimmer	1	1	
+w_1_1_e_soldier	Soldier	white	Enchantment Creature Soldier	1	1	
+w_1_1_halfling	Halfling	white	Creature Halfling	1	1	
+w_1_1_human	Human	white	Creature Human	1	1	
+w_1_1_human_doctor_reduce	Human	white	Creature Human	1	1	Doctor spells you cast cost 1 less to cast.
+w_1_1_human_noble_vanishing_prevention	Human Noble	white	Creature Human Noble	1	1	Vanishing 3\nPrevent all damage that would be dealt to this creature.
+w_1_1_human_rogue	Human Rogue	white	Creature Human Rogue	1	1	
+w_1_1_human_soldier	Human Soldier	white	Creature Human Soldier	1	1	
+w_1_1_human_ward	Human	white	Creature Human	1	1	Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)
+w_1_1_human_warrior	Human Warrior	white	Creature Human Warrior	1	1	
+w_1_1_kithkin_soldier	Kithkin Soldier	white	Creature Kithkin Soldier	1	1	
+w_1_1_knight_banding	Knight	white	Creature Knight	1	1	Banding
+w_1_1_kor_ally	Kor Ally	white	Creature Kor Ally	1	1	
+w_1_1_kor_soldier	Kor Soldier	white	Creature Kor Soldier	1	1	
+w_1_1_kor_warrior	Kor Warrior	white	Creature Kor Warrior	1	1	
+w_1_1_monk_prowess	Monk	white	Creature Monk	1	1	Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)
+w_1_1_mouse	Mouse	white	Creature Mouse	1	1	
+w_1_1_ninja_turtle_spirit	Ninja Turtle Spirit	white	Creature Ninja Turtle Spirit	1	1	
+w_1_1_pegasus_flying	Pegasus	white	Creature Pegasus	1	1	Flying
+w_1_1_rabbit	Rabbit	white	Creature Rabbit	1	1	
+w_1_1_sheep	Sheep	white	Creature Sheep	1	1	
+w_1_1_soldier	Soldier	white	Creature Soldier	1	1	
+w_1_1_soldier_ally	Soldier Ally	white	Creature Soldier Ally	1	1	
+w_1_1_soldier_lifelink	Soldier	white	Creature Soldier	1	1	Lifelink
+w_1_1_spirit	Spirit	white	Creature Spirit	1	1	
+w_1_1_spirit_flying	Spirit	white	Creature Spirit	1	1	Flying
+w_1_1_tribble_noblock	Tribble	white	Creature Tribble	1	1	This token can't block.
+w_1_1_vampire_lifelink	Vampire	white	Creature Vampire	1	1	Lifelink
+w_1_1_warrior	Warrior	white	Creature Warrior	1	1	
+w_1_1_warrior_vigilance	Warrior	white	Creature Warrior	1	1	Vigilance
+w_1_1_zombie	Zombie	white	Creature Zombie	1	1	
+w_1_2_moogle_lifelink	Moogle	white	Creature Moogle	1	2	Lifelink
+w_1_2_soldier_defender	Soldier	white	Creature Soldier	1	2	Defender
+w_1_3_wall_defender	Wall	white	Creature Wall	1	3	Defender
+w_2_1_cat_warrior	Cat Warrior	white	Creature Cat Warrior	2	1	
+w_2_1_e_cleric	Cleric	white	Enchantment Creature Cleric	2	1	
+w_2_1_insect_flying	Insect	white	Creature Insect	2	1	Flying
+w_2_2_alien	Alien	white	Creature Alien	2	2	
+w_2_2_astartes_warrior_vigilance	Astartes Warrior	white	Creature Astartes Warrior	2	2	Vigilance
+w_2_2_cat	Cat	white	Creature Cat	2	2	
+w_2_2_cat_beast	Cat Beast	white	Creature Cat Beast	2	2	
+w_2_2_cat_flying	Cat	white	Creature Cat	2	2	Flying
+w_2_2_dinosaur_soldier	Dinosaur Soldier	white	Creature Dinosaur Soldier	2	2	
+w_2_2_e_nymph	Nymph	white	Enchantment Creature Nymph	2	2	
+w_2_2_fox_vigilance	Fox	white	Creature Fox	2	2	Vigilance
+w_2_2_griffin_flying	Griffin	white	Creature Griffin	2	2	Flying
+w_2_2_horse_horsemanship	Horse	white	Creature Horse	2	2	Doctors you control have horsemanship. (They can't be blocked except by creatures with horsemanship.)
+w_2_2_human_knight_artifact_pump	Human Knight	white	Creature Human Knight	2	2	This token gets +2/+2 as long as an artifact entered the battlefield under your control this turn.
+w_2_2_knight	Knight	white	Creature Knight	2	2	
+w_2_2_knight_ally	Knight Ally	white	Creature Knight Ally	2	2	
+w_2_2_knight_first_strike	Knight	white	Creature Knight	2	2	First strike
+w_2_2_knight_pro_red	Knight	white	Creature Knight	2	2	Protection from red
+w_2_2_knight_vigilance	Knight	white	Creature Knight	2	2	Vigilance
+w_2_2_ox	Ox	white	Creature Ox	2	2	
+w_2_2_pegasus_flying	Pegasus	white	Creature Pegasus	2	2	Flying
+w_2_2_performer	Performer	white	Creature Performer	2	2	
+w_2_2_reflection	Reflection	white	Creature Reflection	2	2	
+w_2_2_samurai_double_strike	Samurai	white	Creature Samurai	2	2	Double strike
+w_2_2_samurai_vigilance	Samurai	white	Creature Samurai	2	2	Vigilance
+w_2_2_soldier	Soldier	white	Creature Soldier	2	2	
+w_2_2_soldier_vigilance	Soldier	white	Creature Soldier	2	2	Vigilance
+w_2_2_spirit_flying	Spirit	white	Creature Spirit	2	2	Flying
+w_2_2_unicorn	Unicorn	white	Creature Unicorn	2	2	
+w_2_4_ox	Ox	white	Creature Ox	2	4	
+w_3_1_spirit_flying	Spirit	white	Creature Spirit	3	1	Flying
+w_3_2_hero_vigilance	Hero	white	Creature Hero	3	2	Vigilance
+w_3_3_angel_flying	Angel	white	Creature Angel	3	3	Flying
+w_3_3_bird_flying	Bird	white	Creature Bird	3	3	Flying
+w_3_3_bird_flying_attacks	Bird	white	Creature Bird	3	3	Flying\nWhenever this creature attacks, target attacking creature gains flying until end of turn.
+w_3_3_knight	Knight	white	Creature Knight	3	3	
+w_3_3_spirit_flying	Spirit	white	Creature Spirit	3	3	Flying
+w_3_4_bird_flying	Bird	white	Creature Bird	3	4	Flying
+w_4_4_alien_rhino	Alien Rhino	white	Creature Alien Rhino	4	4	
+w_4_4_angel_flying	Angel	white	Creature Angel	4	4	Flying
+w_4_4_angel_flying_vigilance	Angel	white	Creature Angel	4	4	Flying\nVigilance
+w_4_4_angel_warrior_flying	Angel Warrior	white	Creature Angel Warrior	4	4	Flying
+w_4_4_angel_warrior_flying_vigilance	Angel Warrior	white	Creature Angel Warrior	4	4	Flying\nVigilance
+w_4_4_avatar_flying	Avatar	white	Creature Avatar	4	4	Flying
+w_4_4_beast_lonely	Beast	white	Creature Beast	4	4	This creature can't attack or block alone.
+w_4_4_bird_soldier_flying	Bird Soldier	white	Creature Bird Soldier	4	4	Flying
+w_4_4_elemental_flying	Elemental	white	Creature Elemental	4	4	Flying
+w_4_4_spirit_flying	Spirit	white	Creature Spirit	4	4	Flying
+w_5_5_giant_warrior	Giant Warrior	white	Creature Giant Warrior	5	5	
+w_5_5_horse	Horse	white	Creature Horse	5	5	
+w_x_x_a_gnome_soldier_total_artifacts_creatures	Gnome Soldier	white	Artifact Creature Gnome Soldier	*	*	This creature's power and toughness are each equal to the number of artifacts and/or creatures you control.
+w_x_x_avatar	Avatar	white	Creature Avatar	*	*	
+w_x_x_avatar_life_total	Avatar	white	Creature Avatar	*	*	This creature's power and toughness are each equal to your life total.
+w_x_x_reflection	Reflection	white	Creature Reflection	*	*	
+w_x_x_spirit	Spirit	white	Creature Spirit	*	*	
+w_x_x_spirit_cleric_total_spirits	Spirit Cleric	white	Creature Spirit Cleric	*	*	This creature's power and toughness are each equal to the number of Spirits you control.
+walker	Walker	black	Creature Zombie	2	2	
+wasp	Wasp		Artifact Creature Insect	1	1	Flying
+wasteland_survival_guide	Wasteland Survival Guide		Artifact Book Equipment			Equipped creature gets +1/+1 for each quest counter among permanents you control.\nEquip {1}
+wb_1_1_cleric_deathpact	Cleric	white,black	Creature Cleric	1	1	{3}{W}{B}{B}, {T}, Sacrifice this creature: Return a card named Deathpact Angel from your graveyard to the battlefield.
+wb_1_1_human_cleric	Human Cleric	white,black	Creature Human Cleric	1	1	
+wb_1_1_inkling_flying	Inkling	white,black	Creature Inkling	1	1	Flying
+wb_1_1_spirit_flying	Spirit	white,black	Creature Spirit	1	1	Flying
+wb_1_1_vampire_lifelink	Vampire	white,black	Creature Vampire	1	1	Lifelink
+wb_2_1_inkling_flying	Inkling	white,black	Creature Inkling	2	1	Flying
+wb_4_3_vampire_demon_flying	Vampire Demon	white,black	Creature Vampire Demon	4	3	Flying
+wb_x_x_e_spirit_experience	Spirit	white,black	Enchantment Creature Spirit	*	*	This creature's power and toughness are each equal to the number of experience counters you have.
+wirefly	Wirefly		Artifact Creature Insect	2	2	Flying
+wolves_of_the_hunt	Wolves of the Hunt	green	Creature Wolf	1	1	Bands with other creatures named Wolves of the Hunt.
+wood	Wood	green	Creature Wall	0	1	Defender
+wu_1_1_bird_flying	Bird	white,blue	Creature Bird	1	1	Flying
+wu_1_1_merfolk	Merfolk	white,blue	Creature Merfolk	1	1	
+wu_2_2_detective	Detective	white,blue	Creature Detective	2	2	
+wu_2_2_knight_vigilance	Knight	white,blue	Creature Knight	2	2	Vigilance
+wu_4_4_a_golem	Golem	white,blue	Artifact Creature Golem	4	4	
+wu_4_4_elemental	Elemental	white,blue	Creature Elemental	4	4	
+wu_4_4_sphinx_flying_vigilance	Sphinx	white,blue	Creature Sphinx	4	4	Flying\nVigilance
+yellow_hat	Yellow Hat		Legendary Artifact Equipment			Equipped creature gets +4/+4 and gains lifelink.\nEquip {2}
+zabu	Zabu	green	Legendary Creature Cat	2	2	Landfall — Whenever a land you control enters, put a +1/+1 counter on Zabu.
+zeppelin	Zeppelin		Artifact Vehicle	5	5	Flying\nCrew 3
