@@ -1,7 +1,28 @@
-# Project exclude paths
-/.gradle/
-/app/build/
-/build/
-/shared/build/
-/shared/build/classes/kotlin/main/
-/wear/build/
+# Gradle and build output
+.gradle/
+.kotlin/
+build/
+**/build/
+
+# Android Studio
+.idea/
+*.iml
+local.properties
+captures/
+.cxx/
+.externalNativeBuild/
+
+# Signing keys and secrets
+*.jks
+*.keystore
+*.env
+.dev.vars
+
+# Builds go in Releases, not the repo
+*.apk
+*.aab
+*.zip
+
+# OS
+.DS_Store
+Thumbs.db
