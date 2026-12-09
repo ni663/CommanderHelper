@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ni83.commander.game.ColorChanges
 import com.ni83.commander.game.Combat
 import com.ni83.commander.game.GameRules
 import com.ni83.commander.game.GameState
@@ -83,21 +84,21 @@ private fun TargetTag(name: String?, color: Color?) {
 
 /** One of your creatures: tap it to send it at the player picked above, tap again to take it out. */
 @Composable
-private fun AttackerRow(p: Permanent, s: Stats?, target: String?, color: Color?, note: String?, onTap: () -> Unit) {
+private fun AttackerRow(p: Permanent, s: Stats?, target: String?, color: Color?, note: String?, painted: List<String>?, onTap: () -> Unit) {
     Surface(
         onClick = onTap,
         shape = RoundedCornerShape(12.dp),
         color = if (target != null) (color ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(if (target != null) 2.dp else 1.dp, if (target != null && color != null) SolidColor(color) else frameBrush(ManaFrame.of(p.colors, p.typeLine, p.manaCost))),
+        border = BorderStroke(if (target != null) 2.dp else 1.dp, if (target != null && color != null) SolidColor(color) else frameBrush(ManaFrame.of(p, painted))),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(boardName(p), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     CombatTags(listOfNotNull(if (p.isCommander) "CMDR" else null) + Combat.tags(p, s))
                 }
-                PtBox("${s?.power ?: p.power(0)}/${s?.toughness ?: p.toughness(0)}", ManaFrame.of(p.colors, p.typeLine, p.manaCost), size = 18)
+                PtBox("${s?.power ?: p.power(0)}/${s?.toughness ?: p.toughness(0)}", ManaFrame.of(p, painted), size = 18)
             }
             TargetTag(target, color)
             note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary) }
@@ -109,6 +110,7 @@ private fun AttackerRow(p: Permanent, s: Stats?, target: String?, color: Color?,
 @Composable
 private fun TokenGroupRow(
     sample: Permanent,
+    painted: List<String>?,
     s: Stats?,
     total: Int,
     counts: List<Triple<String, Color, Int>>,
@@ -121,16 +123,16 @@ private fun TokenGroupRow(
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = if (sending > 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, frameBrush(ManaFrame.of(sample.colors, sample.typeLine, sample.manaCost))),
+        border = BorderStroke(1.dp, frameBrush(ManaFrame.of(sample, painted))),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("${sample.name} ×$total", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("${boardName(sample)} ×$total", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     CombatTags(Combat.tags(sample, s))
                 }
-                PtBox("${s?.power ?: sample.power(0)}/${s?.toughness ?: sample.toughness(0)}", ManaFrame.of(sample.colors, sample.typeLine, sample.manaCost), size = 18)
+                PtBox("${s?.power ?: sample.power(0)}/${s?.toughness ?: sample.toughness(0)}", ManaFrame.of(sample, painted), size = 18)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 counts.filter { it.third > 0 }.forEach { (name, color, n) -> TargetTag("$name: $n", color) }
@@ -162,6 +164,8 @@ fun AttackDialog(
     onDismiss: () -> Unit,
 ) {
     val stats = remember(state) { StaticEffects.compute(state) }
+    // Colors now, after Painter's Servant and friends.
+    val painted = remember(state) { ColorChanges.board(state) }
     val creatures = state.battlefield.filter { it.isCreature }
     val able = creatures.filter { Combat.whyNot(it, stats[it.id]) == null }
         .sortedWith(compareByDescending<Permanent> { it.isCommander }.thenBy { it.isToken }.thenByDescending { stats[it.id]?.power ?: it.power(0) })
@@ -189,8 +193,8 @@ fun AttackDialog(
 
     val attackers = able.filter { it.id in assign }
     val power = attackers.sumOf { powerOf(it) }
-    // Identical tokens (same name, P/T, keywords, goad) are one row.
-    val groupKey: (Permanent) -> String? = { p -> if (!p.isToken) null else listOf(p.name, powerOf(p), stats[p.id]?.toughness, Combat.tags(p, stats[p.id]), p.goadedBy, p.oracleText).joinToString("|") }
+    // Identical tokens (same name, colors, P/T, keywords, goad) are one row: a white Spirit and a white and black one aren't.
+    val groupKey: (Permanent) -> String? = { p -> if (!p.isToken) null else listOf(p.name, p.colors.sorted(), powerOf(p), stats[p.id]?.toughness, Combat.tags(p, stats[p.id]), p.goadedBy, p.oracleText).joinToString("|") }
     val groups = able.groupBy { groupKey(it) ?: it.id }.values.toList()
 
     AlertDialog(
@@ -257,10 +261,11 @@ fun AttackDialog(
                         val target = assign[sample.id]
                         val note = Goad.describe(state, sample)?.let { g -> "$g: has to attack" + if (opponents.size > 1 && sample.goadedBy.any { it in opponentIds }) ", not ${sample.goadedBy.mapNotNull { nameOf[it] }.joinToString(" or ")}" else "" }
                             ?: Combat.mustAttack(state, sample)?.let { "Has to attack (${it.substringBefore(':')})" }
-                        AttackerRow(sample, stats[sample.id], target?.let { nameOf[it] }, target?.let { colorOf[it] }, note) { send(sample) }
+                        AttackerRow(sample, stats[sample.id], target?.let { nameOf[it] }, target?.let { colorOf[it] }, note, painted[sample.id]) { send(sample) }
                     } else {
                         TokenGroupRow(
                             sample = sample,
+                            painted = painted[sample.id],
                             s = stats[sample.id],
                             total = members.size,
                             counts = opponents.map { o -> Triple(o.name, colorOf.getValue(o.id), members.count { assign[it.id] == o.id }) },
@@ -296,10 +301,10 @@ fun AttackDialog(
 }
 
 /**
- * Combat damage: each attacker is unblocked or blocked. A blocked trampler asks for its
- * blockers' toughness (and how many, with deathtouch) so the extra goes to the player, and a
- * blocked attacker takes the damage its blockers deal back. The preview follows the rules: first
- * strike first, double strike twice, lifelink, infect, toxic.
+ * Combat damage: each attacker is unblocked or blocked. A blocked attacker lists each blocker
+ * with its own power, toughness, and keywords; its damage goes to them in order (a trampler's
+ * extra to the player) and they deal theirs back. The preview follows the rules: first strike
+ * first, double strike twice, deathtouch, lifelink on both sides, infect, toxic.
  */
 @Composable
 fun CombatDamageDialog(
@@ -310,6 +315,7 @@ fun CombatDamageDialog(
     onDismiss: () -> Unit,
 ) {
     val stats = remember(state) { StaticEffects.compute(state) }
+    val painted = remember(state) { ColorChanges.board(state) }
     val attackers = state.battlefield.filter { it.attacking }
     val opponents = GameRules.othersAfterMe(state).filter { !it.isMe && !it.isDeadByRules }
     var blocks by remember { mutableStateOf(mapOf<String, Combat.Block>()) }
@@ -319,6 +325,7 @@ fun CombatDamageDialog(
     val unblockedFirst = Combat.unblockedTriggers(state, attackers.filter { it.id !in blocks }, fallback) +
         Combat.blockedTriggers(state, attackers.filter { it.id in blocks }, fallback, blocks)
     val totals = Combat.combine(steps, state)
+    val fights = Combat.fights(steps)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -350,6 +357,7 @@ fun CombatDamageDialog(
                         val s = stats[p.id]
                         AttackerDamageRow(
                             p = p,
+                            painted = painted[p.id],
                             rule = Combat.blockRule(state, p, s),
                             power = s?.power ?: p.power(0),
                             toughness = s?.toughness ?: p.toughness(0),
@@ -357,9 +365,10 @@ fun CombatDamageDialog(
                             tramples = Combat.trample(p, s),
                             deathtouch = Combat.deathtouch(p, s),
                             indestructible = Combat.indestructible(p, s),
+                            firstStrike = Combat.firstStrike(p, s) || Combat.doubleStrike(p, s),
                             block = blocks[p.id],
+                            fought = fights[p.id],
                             toPlayer = steps.sumOf { st -> st.hits.filter { it.attackerId == p.id }.sumOf { it.toPlayer } },
-                            toBlockers = steps.sumOf { st -> st.hits.filter { it.attackerId == p.id }.sumOf { it.toBlockers } },
                             onBlock = { b -> blocks = if (b == null) blocks - p.id else blocks + (p.id to b) },
                         )
                     }
@@ -380,13 +389,13 @@ fun CombatDamageDialog(
                 )
                 if (steps.size > 1) {
                     Text(
-                        "First strike step: ${steps.first().total} to players first, then ${steps.drop(1).sumOf { it.total }} in the regular step. A first striker that kills its blockers takes no damage back, and a trampler then hits the player with everything.",
+                        "First strike step: ${steps.first().total} to players first, then ${steps.drop(1).sumOf { it.total }} in the regular step. What dies in the first strike step deals no damage in the regular one, and a trampler whose blockers are gone hits the player with everything.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
                 Text(
-                    "Damage blockers deal back is marked on your attackers: lethal damage kills one (not an indestructible one) and its dies triggers come up.",
+                    "Damage the blockers deal is marked on your attackers: lethal damage kills one (not an indestructible one) and its dies triggers come up.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -401,12 +410,14 @@ fun CombatDamageDialog(
 }
 
 /**
- * One attacker: Unblocked or Blocked. Blocked: how many blockers, their toughness for a
- * trampler, and the damage they deal back to it (whether it dies).
+ * One attacker: Unblocked or Blocked. Blocked: each blocker on its own line (its power,
+ * toughness, and keywords), in the order the attacker's damage goes to them, and what happens
+ * to each of them and to the attacker.
  */
 @Composable
 private fun AttackerDamageRow(
     p: Permanent,
+    painted: List<String>?,
     rule: Combat.BlockRule,
     power: Int,
     toughness: Int,
@@ -414,19 +425,20 @@ private fun AttackerDamageRow(
     tramples: Boolean,
     deathtouch: Boolean,
     indestructible: Boolean,
+    firstStrike: Boolean,
     block: Combat.Block?,
+    fought: Combat.Fought?,
     toPlayer: Int,
-    toBlockers: Int,
     onBlock: (Combat.Block?) -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            .border(1.dp, frameBrush(ManaFrame.of(p.colors, p.typeLine, p.manaCost)), RoundedCornerShape(12.dp)).padding(10.dp),
+            .border(1.dp, frameBrush(ManaFrame.of(p, painted)), RoundedCornerShape(12.dp)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("${p.name} $power/$toughness", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text("${boardName(p)} $power/$toughness", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 CombatTags(listOfNotNull(if (p.isCommander) "CMDR" else null) + tags)
             }
             Text("$toPlayer to player", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -438,73 +450,101 @@ private fun AttackerDamageRow(
             FilterChip(
                 selected = block != null,
                 enabled = !rule.unblockable,
-                onClick = { if (block == null) onBlock(Combat.Block(rule.min, rule.min)) },
+                onClick = { if (block == null) onBlock(Combat.Block(List(rule.min.coerceAtLeast(1)) { Combat.Blocker() })) },
                 label = { Text("Blocked") },
             )
         }
         if (block == null) return@Column
         val most = rule.max ?: 20
-        // How many blocked it: menace needs two or more, and "for each creature blocking it" counts them.
-        Stepper(
-            if (tramples && deathtouch) "Blockers (1 damage each kills them)" else "Blockers",
-            block.blockers,
-            { onBlock(block.copy(blockers = it.coerceIn(rule.min, most))) },
-            min = rule.min,
-        )
-        // Their blockers' toughness: what a trampler has to get through, and whether they die.
-        if (!deathtouch) {
-            Stepper("Blockers' total toughness", block.toughness, { onBlock(block.copy(toughness = it.coerceIn(0, 99))) }, min = 0)
-        }
         Text(
             when {
-                tramples && deathtouch -> "Deathtouch and trample: 1 to each blocker, the rest to the player."
-                tramples -> "Trample: enough to kill the blockers, the rest to the player."
-                else -> "Blocked without trample: all of it goes to the blockers."
+                tramples && deathtouch -> "Its $power damage: 1 to each blocker in this order (deathtouch), the rest to the player."
+                tramples -> "Its $power damage: enough to kill each blocker in this order, the rest to the player (trample)."
+                deathtouch -> "Its $power damage: 1 to each blocker in this order (deathtouch), the rest on the last one."
+                else -> "Its $power damage: enough to kill each blocker in this order, the rest on the last one. Move one up to give it damage first."
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // Their blockers: what they have, and what they deal back to it (their total power).
-        Text("Their blockers", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            // Deathtouch only kills with damage: a blocker marked DT deals at least 1 (a 1/1 deathtouch blocker).
-            FilterChip(selected = block.backDeathtouch, onClick = {
-                val on = !block.backDeathtouch
-                onBlock(block.copy(backDeathtouch = on, back = if (on && block.back == 0) block.blockers.coerceAtLeast(1) else block.back))
-            }, label = { Text("DT") })
-            FilterChip(selected = block.backLifelink, onClick = { onBlock(block.copy(backLifelink = !block.backLifelink)) }, label = { Text("LL") })
-            FilterChip(selected = block.indestructible, onClick = { onBlock(block.copy(indestructible = !block.indestructible)) }, label = { Text("IND") })
-        }
-        Stepper("Their power (damage back to it)", block.back, { onBlock(block.copy(back = it.coerceIn(0, 99))) }, min = 0)
-        if (block.back == 0) {
-            Text(
-                if (block.backDeathtouch) "Deathtouch needs damage to kill: set their power." else "Their blockers deal it nothing: set their power if they have any.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.tertiary,
+        block.blockers.forEachIndexed { i, b ->
+            BlockerRow(
+                index = i,
+                blocker = b,
+                result = fought?.blockers?.getOrNull(i),
+                canRemove = block.blockers.size > rule.min.coerceAtLeast(1),
+                onChange = { nb -> onBlock(block.copy(blockers = block.blockers.mapIndexed { j, x -> if (j == i) nb else x })) },
+                onUp = if (i > 0) ({ onBlock(block.copy(blockers = block.blockers.toMutableList().apply { add(i - 1, removeAt(i)) })) }) else null,
+                onRemove = { onBlock(block.copy(blockers = block.blockers.filterIndexed { j, _ -> j != i })) },
             )
         }
-        // Their side: do the blockers die, and does their controller gain life.
-        val theirs = buildList {
-            when {
-                toBlockers <= 0 -> {}
-                block.indestructible -> add("Their blockers survive (indestructible)")
-                Combat.blockersDie(block, toBlockers, deathtouch) -> add(if (block.blockers > 1) "Their blockers die" else "Their blocker dies")
-                else -> add("$toBlockers damage to their blockers: they survive")
-            }
-            if (block.backLifelink && block.back > 0) add("They gain ${block.back} (lifelink)")
+        if (block.blockers.size < most) {
+            TextButton(onClick = { onBlock(block.copy(blockers = block.blockers + Combat.Blocker())) }) { Text("+ Another blocker") }
         }
-        if (theirs.isNotEmpty()) Text(theirs.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (block.back > 0) {
-            val lethal = block.backDeathtouch || p.damage + block.back >= toughness
+        // Your attacker: what the blockers deal it, and whether it survives.
+        val f = fought ?: return@Column
+        val lines = buildList {
+            if (f.theirLifelink > 0) add("They gain ${f.theirLifelink} (lifelink)")
+            if (firstStrike && f.blockers.all { it.dies } && f.taken == 0 && block.blockers.any { it.power > 0 }) add("Its first strike kills them before they deal damage")
+        }
+        if (lines.isNotEmpty()) Text(lines.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            when {
+                f.taken == 0 -> "${p.name} takes no damage."
+                f.dies -> "${p.name} takes ${f.taken}" + (if (f.deathtouched) " (deathtouch)" else "") + ": it dies."
+                indestructible && (f.deathtouched || p.damage + f.taken >= toughness) -> "${p.name} takes ${f.taken}: lethal, but it's indestructible, so it survives."
+                else -> "${p.name} takes ${f.taken}: it survives with ${p.damage + f.taken} damage."
+            },
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (f.dies) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+/** One of their blockers: power and toughness, its combat keywords, and what your attacker does to it. */
+@Composable
+private fun BlockerRow(
+    index: Int,
+    blocker: Combat.Blocker,
+    result: Combat.BlockerResult?,
+    canRemove: Boolean,
+    onChange: (Combat.Blocker) -> Unit,
+    onUp: (() -> Unit)?,
+    onRemove: () -> Unit,
+) {
+    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Blocker ${index + 1}: ${blocker.power}/${blocker.toughness}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                onUp?.let { up -> TextButton(onClick = up, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Move up") } }
+                if (canRemove) TextButton(onClick = onRemove, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Remove") }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Stepper("Power", blocker.power, { onChange(blocker.copy(power = it.coerceIn(0, 99))) }, min = 0)
+                Stepper("Toughness", blocker.toughness, { onChange(blocker.copy(toughness = it.coerceIn(1, 99))) }, min = 1)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FilterChip(selected = blocker.deathtouch, onClick = { onChange(blocker.copy(deathtouch = !blocker.deathtouch)) }, label = { Text("Deathtouch") })
+                FilterChip(selected = blocker.firstStrike, onClick = { onChange(blocker.copy(firstStrike = !blocker.firstStrike, doubleStrike = false)) }, label = { Text("First strike") })
+                FilterChip(selected = blocker.doubleStrike, onClick = { onChange(blocker.copy(doubleStrike = !blocker.doubleStrike, firstStrike = false)) }, label = { Text("Double strike") })
+                FilterChip(selected = blocker.lifelink, onClick = { onChange(blocker.copy(lifelink = !blocker.lifelink)) }, label = { Text("Lifelink") })
+                FilterChip(selected = blocker.indestructible, onClick = { onChange(blocker.copy(indestructible = !blocker.indestructible)) }, label = { Text("Indestructible") })
+            }
+            val r = result ?: return@Column
             Text(
                 when {
-                    lethal && indestructible -> "Lethal, but it's indestructible: it survives."
-                    lethal -> "${p.name} dies."
-                    else -> "${p.name} survives with ${p.damage + block.back} damage."
+                    r.dealt == 0 -> "Takes no damage: it survives."
+                    r.dies -> "Takes ${r.dealt}: it dies."
+                    blocker.indestructible -> "Takes ${r.dealt}: it survives (indestructible)."
+                    else -> "Takes ${r.dealt}: it survives."
                 },
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (lethal && !indestructible) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                color = if (r.dies) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

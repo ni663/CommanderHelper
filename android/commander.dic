@@ -88,6 +88,7 @@ cytoshape
 datasource
 daybound
 deathtouch
+deathtouched
 deckart
 deckcmd
 deque
@@ -104,6 +105,7 @@ dropdown
 edhrec
 eldraine
 eldrazi
+elenda
 elesh
 enum
 esper
@@ -254,6 +256,7 @@ sabboth
 sakashima
 saltiest
 saproling
+sawhorn
 scry
 scryfall
 scrying

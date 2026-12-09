@@ -370,12 +370,12 @@ object Combat {
                         out += EtbTrigger(src.name, src.id, line, actions = Etb.actions(effect, src, ownTrigger = false), optional = optional, subjectId = host.id, playerId = defender(host))
                     }
                     mentionsSelf -> unblocked.firstOrNull { it.id == src.id }?.let { a ->
-                        out += EtbTrigger(src.name, src.id, line, actions = countBlockers(effect, Etb.actions(effect, src, ownTrigger = true), blocks[a.id]?.blockers), optional = optional, subjectId = a.id, playerId = defender(a))
+                        out += EtbTrigger(src.name, src.id, line, actions = countBlockers(effect, Etb.actions(effect, src, ownTrigger = true), blocks[a.id]?.blockers?.size), optional = optional, subjectId = a.id, playerId = defender(a))
                     }
                     else -> {
                         val subject = head.replace(Regex("""\b(?:attacks?|becomes blocked|is blocked)\b.*$""", RegexOption.IGNORE_CASE), "enters")
                         unblocked.filter { a -> Etb.fitsSubject(subject, src, a) }.forEach { a ->
-                            out += EtbTrigger(src.name, src.id, "$line (${a.name})", actions = countBlockers(effect, Etb.actions(effect, src, ownTrigger = false), blocks[a.id]?.blockers), optional = optional, subjectId = a.id, playerId = defender(a))
+                            out += EtbTrigger(src.name, src.id, "$line (${a.name})", actions = countBlockers(effect, Etb.actions(effect, src, ownTrigger = false), blocks[a.id]?.blockers?.size), optional = optional, subjectId = a.id, playerId = defender(a))
                         }
                     }
                 }
@@ -408,44 +408,64 @@ object Combat {
     }
 
     /**
-     * How an attacker was blocked: how many creatures blocked it and their total toughness, and
-     * what its blockers (the opponent's, which the app doesn't keep) have: the damage they deal
-     * back, deathtouch (any of it is lethal), lifelink (their controller gains it), indestructible
-     * (they survive whatever your attacker deals).
+     * One of their creatures blocking your attacker. The app doesn't keep opponents' boards, so
+     * it's what you tell it: power and toughness, and the keywords that change the fight.
      */
-    data class Block(
-        val blockers: Int = 1,
+    data class Blocker(
+        val power: Int = 1,
         val toughness: Int = 1,
-        val back: Int = 0,
-        val backDeathtouch: Boolean = false,
-        val backLifelink: Boolean = false,
+        val deathtouch: Boolean = false,
+        val lifelink: Boolean = false,
         val indestructible: Boolean = false,
-    )
+        val firstStrike: Boolean = false,
+        val doubleStrike: Boolean = false,
+    ) {
+        /** Deals damage in the first strike step (CR 702.7b, 702.4b). */
+        val early: Boolean get() = firstStrike || doubleStrike
+
+        /** Deals damage in the regular step: no first strike, or double strike (CR 510.4). */
+        val regular: Boolean get() = !firstStrike || doubleStrike
+    }
+
+    /** How an attacker was blocked: its blockers, in the order you give them its damage. */
+    data class Block(val blockers: List<Blocker> = listOf(Blocker()))
+
+    /** One blocker after combat: the damage your attacker dealt it, and whether it died. */
+    data class BlockerResult(val dealt: Int, val dies: Boolean)
 
     /**
-     * Whether an attacker's blockers die: it deals them [dealt] damage (lethal to each with
-     * deathtouch, 1 apiece), unless they're indestructible.
+     * One blocked attacker after combat: what each blocker took (in [Block.blockers] order), the
+     * damage the blockers dealt it, whether that kills it, and the life their lifelink gave them.
      */
-    fun blockersDie(b: Block, dealt: Int, deathtouch: Boolean): Boolean =
-        !b.indestructible && dealt > 0 && (if (deathtouch) dealt >= b.blockers else dealt >= b.toughness)
+    data class Fought(
+        val blockers: List<BlockerResult>,
+        val taken: Int,
+        val deathtouched: Boolean,
+        val dies: Boolean,
+        val theirLifelink: Int,
+    )
 
-    /** Life the blocking players gain from blockers with lifelink: what those blockers dealt back, by player. */
-    fun blockerLifelink(state: GameState, blocks: Map<String, Block>, fallbackDefender: String?): Map<String, Int> =
+    /** The fights for every blocked attacker, from [damageSteps]. */
+    fun fights(steps: List<DamageStep>): Map<String, Fought> = steps.lastOrNull()?.fights.orEmpty()
+
+    /** Life the blocking players gain from blockers with lifelink: what those blockers dealt, by player. */
+    fun blockerLifelink(state: GameState, fights: Map<String, Fought>, fallbackDefender: String?): Map<String, Int> =
         state.battlefield.filter { it.attacking }.mapNotNull { a ->
-            val b = blocks[a.id]?.takeIf { it.backLifelink && it.back > 0 } ?: return@mapNotNull null
-            (a.attackingId?.takeIf { id -> state.players.any { it.id == id } } ?: fallbackDefender)?.let { it to b.back }
+            val f = fights[a.id]?.takeIf { it.theirLifelink > 0 } ?: return@mapNotNull null
+            (a.attackingId?.takeIf { id -> state.players.any { it.id == id } } ?: fallbackDefender)?.let { it to f.theirLifelink }
         }.groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
 
     /**
-     * The damage blockers dealt back to your attackers, marked on them: lethal damage destroys an
-     * attacker (dies triggers and all) unless it's indestructible, the same check as any damage.
+     * The damage blockers dealt your attackers, marked on them: lethal damage destroys an attacker
+     * (dies triggers and all) unless it's indestructible, the same check as any damage. Deathtouch
+     * damage is lethal whatever the amount (CR 702.2b), so it's marked as at least its toughness.
      */
-    fun damageBack(state: GameState, blocks: Map<String, Block>): GameState {
+    fun damageBack(state: GameState, fights: Map<String, Fought>): GameState {
         val stats = StaticEffects.compute(state)
         return state.copy(battlefield = state.battlefield.map { p ->
-            val b = blocks[p.id]?.takeIf { it.back > 0 } ?: return@map p
+            val f = fights[p.id]?.takeIf { it.taken > 0 } ?: return@map p
             val toughness = stats[p.id]?.toughness ?: p.toughness(0)
-            p.copy(damage = p.damage + if (b.backDeathtouch) maxOf(b.back, toughness - p.damage) else b.back)
+            p.copy(damage = p.damage + if (f.deathtouched) maxOf(f.taken, toughness - p.damage) else f.taken)
         })
     }
 
@@ -462,6 +482,8 @@ object Combat {
         val perDefender: Map<String, DefenderDamage>,
         val lifelink: Int,
         val state: GameState,
+        /** Every blocked attacker's fight so far (after this step). */
+        val fights: Map<String, Fought> = emptyMap(),
     ) {
         val total: Int get() = perDefender.values.sumOf { it.total }
 
@@ -485,46 +507,107 @@ object Combat {
 
     /**
      * Combat damage the way the rules do it, for every attacker in [attackerIds]:
-     * - First strike and double strike creatures deal damage first; then the rest, and double strikers again.
+     * - A first strike step when any attacker or blocker has first strike or double strike; then
+     *   the regular step, where double strikers deal damage again (CR 510.4).
      * - Unblocked: all of it to the player it attacked ([fallbackDefender] when nobody is set).
-     * - Blocked ([blocks]): all of it to the blockers, unless it has trample: then lethal damage to
-     *   the blockers (just 1 each with deathtouch) and the rest to the player.
-     * - Blockers killed in the first strike step are gone: a trampler then deals everything to the
-     *   player; a blocked creature without trample deals nothing.
-     * - Lifelink gains what it dealt to blockers and players; infect gives poison instead of damage;
-     *   toxic adds poison; commanders add commander damage to players.
+     * - Blocked ([blocks]): its damage goes to its blockers in the order given, lethal damage to
+     *   each before the next (1 with deathtouch, less what it already took); without trample the
+     *   rest stays on the last one, with trample the rest goes to the player (CR 510.1c, 702.19).
+     * - Each blocker deals its power back in its step; what dies in the first strike step deals
+     *   no damage in the regular one, and a blocked creature whose blockers are all gone deals
+     *   nothing unless it has trample (then all of it to the player).
+     * - Lifelink gains what it dealt to blockers and players (theirs too); infect gives poison
+     *   instead of damage; toxic adds poison; commanders add commander damage to players.
      */
     fun damageSteps(state: GameState, attackerIds: Collection<String>, blocks: Map<String, Block>, fallbackDefender: String?): List<DamageStep> {
         val stats = StaticEffects.compute(state)
         val attackers = state.battlefield.filter { it.id in attackerIds }
-        val early = attackers.filter { firstStrike(it, stats[it.id]) || doubleStrike(it, stats[it.id]) }
-        val plan = if (early.isEmpty()) listOf(false to attackers)
-        else listOf(true to early, false to attackers.filter { !firstStrike(it, stats[it.id]) || doubleStrike(it, stats[it.id]) })
-        val toughnessLeft = blocks.mapValues { it.value.toughness }.toMutableMap()
-        val blockersLeft = blocks.mapValues { it.value.blockers }.toMutableMap()
+        val anyEarly = attackers.any { firstStrike(it, stats[it.id]) || doubleStrike(it, stats[it.id]) } ||
+            attackers.any { a -> blocks[a.id]?.blockers?.any { it.early } == true }
+        // Damage each blocker has taken, the damage on each attacker, and who's still in the fight.
+        val blockerDamage = blocks.mapValues { (_, b) -> IntArray(b.blockers.size) }
+        val blockerDeathtouched = blocks.mapValues { (_, b) -> BooleanArray(b.blockers.size) }
+        val blockerDead = blocks.mapValues { (_, b) -> BooleanArray(b.blockers.size) }
+        val taken = mutableMapOf<String, Int>()
+        val touched = mutableSetOf<String>()
+        val attackerDead = mutableSetOf<String>()
+        val theirGain = mutableMapOf<String, Int>()
         var st = state
         val steps = mutableListOf<DamageStep>()
-        for ((first, group) in plan) {
-            if (group.isEmpty()) continue
-            val hits = group.map { a ->
+        for (first in if (anyEarly) listOf(true, false) else listOf(false)) {
+            val hits = mutableListOf<Hit>()
+            // Something happened this step: an attacker or a blocker dealt damage.
+            var acted = false
+            for (a in attackers) {
+                if (a.id in attackerDead) continue
                 val s = stats[a.id]
-                val power = combatPower(state, a, s, blocked = a.id in blocks)
+                val fs = firstStrike(a, s)
+                val ds = doubleStrike(a, s)
+                val block = blocks[a.id]
+                // Its blockers that strike now deal their damage to it, at the same time as it deals its own.
+                if (block != null) {
+                    block.blockers.forEachIndexed { i, b ->
+                        if (blockerDead.getValue(a.id)[i] || b.power <= 0 || !(if (first) b.early else b.regular)) return@forEachIndexed
+                        acted = true
+                        taken[a.id] = (taken[a.id] ?: 0) + b.power
+                        if (b.deathtouch) touched += a.id
+                        if (b.lifelink) theirGain[a.id] = (theirGain[a.id] ?: 0) + b.power
+                    }
+                }
+                val strikes = if (first) fs || ds else !fs || ds
+                if (!strikes) continue
+                acted = true
+                val power = combatPower(state, a, s, blocked = block != null)
                 val defender = a.attackingId?.takeIf { id -> state.players.any { it.id == id && !it.isDeadByRules } } ?: fallbackDefender
-                if (a.id !in blocks) return@map Hit(a.id, defender, Replacements.damageToOpponent(state, a, power).first, 0)
-                val left = blockersLeft[a.id] ?: 0
+                if (block == null) {
+                    hits += Hit(a.id, defender, Replacements.damageToOpponent(state, a, power, defender).first, 0)
+                    continue
+                }
                 val tramples = trample(a, s)
-                if (left <= 0) return@map Hit(a.id, defender, if (tramples) Replacements.damageToOpponent(state, a, power).first else 0, 0)
                 val dt = deathtouch(a, s)
-                val tough = (toughnessLeft[a.id] ?: 0).coerceAtLeast(0)
-                val lethal = if (dt) left else tough
-                val toBlockers = if (tramples) minOf(power, lethal) else power
-                val toPlayer = if (tramples) power - toBlockers else 0
-                // The blockers take it: deathtouch kills each one it touches; otherwise toughness runs out.
-                if (dt) blockersLeft[a.id] = (left - toBlockers).coerceAtLeast(0)
-                toughnessLeft[a.id] = tough - toBlockers
-                if (!dt && tough - toBlockers <= 0) blockersLeft[a.id] = 0
-                Hit(a.id, defender, Replacements.damageToOpponent(state, a, toPlayer).first, toBlockers)
+                val alive = block.blockers.indices.filter { !blockerDead.getValue(a.id)[it] }
+                if (alive.isEmpty()) {
+                    hits += Hit(a.id, defender, if (tramples) Replacements.damageToOpponent(state, a, power, defender).first else 0, 0)
+                    continue
+                }
+                // Lethal damage to each in order (CR 702.19b counts damage it already has; deathtouch makes 1 lethal).
+                var left = power
+                var toBlockers = 0
+                for (i in alive) {
+                    if (left <= 0) break
+                    val lethal = if (dt) 1 else (block.blockers[i].toughness - blockerDamage.getValue(a.id)[i]).coerceAtLeast(0)
+                    val give = minOf(left, lethal)
+                    blockerDamage.getValue(a.id)[i] += give
+                    if (dt && give > 0) blockerDeathtouched.getValue(a.id)[i] = true
+                    left -= give
+                    toBlockers += give
+                }
+                var toPlayer = 0
+                if (left > 0) {
+                    if (tramples) toPlayer = left
+                    else {
+                        // Without trample it all stays on the blockers: the rest on the last one.
+                        val last = alive.last()
+                        blockerDamage.getValue(a.id)[last] += left
+                        if (dt) blockerDeathtouched.getValue(a.id)[last] = true
+                        toBlockers += left
+                    }
+                }
+                hits += Hit(a.id, defender, Replacements.damageToOpponent(state, a, toPlayer, defender).first, toBlockers)
             }
+            // After the step, what's been dealt lethal damage is destroyed (CR 704.5g, 704.5h).
+            for (a in attackers) {
+                val block = blocks[a.id] ?: continue
+                block.blockers.forEachIndexed { i, b ->
+                    val d = blockerDamage.getValue(a.id)[i]
+                    if (!b.indestructible && d > 0 && (d >= b.toughness || blockerDeathtouched.getValue(a.id)[i])) blockerDead.getValue(a.id)[i] = true
+                }
+                val t = taken[a.id] ?: 0
+                val s = stats[a.id]
+                val toughness = s?.toughness ?: a.toughness(0)
+                if (!indestructible(a, s) && t > 0 && (a.damage + t >= toughness || a.id in touched)) attackerDead += a.id
+            }
+            if (!acted && !first) continue
             val before = st
             st = applyHits(st, hits, stats)
             val per = hits.filter { it.defenderId != null }.groupBy { it.defenderId!! }.mapValues { (_, hs) ->
@@ -538,7 +621,16 @@ object Combat {
                 )
             }.filterValues { it.total > 0 || it.poison > 0 }
             val gained = (st.me?.life ?: 0) - (before.me?.life ?: 0)
-            steps += DamageStep(first, hits, per, gained.coerceAtLeast(0), st)
+            val fights = blocks.filterKeys { id -> attackers.any { it.id == id } }.mapValues { (id, b) ->
+                Fought(
+                    blockers = b.blockers.indices.map { i -> BlockerResult(blockerDamage.getValue(id)[i], blockerDead.getValue(id)[i]) },
+                    taken = taken[id] ?: 0,
+                    deathtouched = id in touched,
+                    dies = id in attackerDead,
+                    theirLifelink = theirGain[id] ?: 0,
+                )
+            }
+            steps += DamageStep(first, hits, per, gained.coerceAtLeast(0), st, fights)
         }
         return steps
     }

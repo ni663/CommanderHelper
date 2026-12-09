@@ -278,7 +278,7 @@ object CardCheck {
         if (castLater.containsMatchIn(line)) return LineCheck(line, Handling.TAP, "From your hand: exiles it and reminds you when you can cast it")
         if (Spells.hasStorm(line)) return LineCheck(line, Handling.TAP, "When you cast it, asks how many spells were cast before it this turn (yours are counted) and does its effect that many more times")
         val r = runCatching { Spells.resolution(line, p.name) }.getOrNull()
-        val effects = runCatching { Spells.effects(line, p) }.getOrDefault(emptyList()).map { describe(it.kind) }
+        val effects = runCatching { Spells.effects(line, p) }.getOrDefault(emptyList()).map { describe(it) }
         val does = listOfNotNull(
             if (r?.tokens?.isNotEmpty() == true) "makes tokens" else null,
             if (r?.mana?.isNotEmpty() == true) "adds mana" else null,
@@ -287,6 +287,7 @@ object CardCheck {
             if (r?.emblems?.isNotEmpty() == true) "makes an emblem" else null,
             if (r?.wipe != null) "wipes the board" else null,
             if (r?.animate != null) "animates" else null,
+            if (r?.removal != null) "asks whose target it was (yours leaves the battlefield; theirs: their life, token, or death triggers)" else null,
         ).plus(effects).distinct()
         return if (does.isNotEmpty()) LineCheck(line, Handling.TAP, "When you cast it: " + does.joinToString(", "))
         else LineCheck(line, Handling.YOURS, "Resolve it by hand")
@@ -312,13 +313,17 @@ object CardCheck {
             val bonus = statics.firstOrNull { same(it.text, line) }?.let { e -> listOfNotNull(if (e.power != 0 || e.toughness != 0) "%+d/%+d".format(e.power, e.toughness) else null, e.keywords.joinToString(", ").ifBlank { null }).joinToString(", ") }
             return LineCheck(line, Handling.AUTO, "What gets it has the quoted ability as its own (triggers, Activate, Tap)" + (bonus?.takeIf { it.isNotBlank() }?.let { "; applies $it" } ?: ""))
         }
+        // "Grimgrin enters tapped and doesn't untap during your untap step": the untap step keeps it tapped (not a trigger).
+        if (!triggerStart.containsMatchIn(line) && StateRules.untapLine(line) == true) {
+            return LineCheck(line, Handling.AUTO, "Stays tapped in your untap step" + if (line.contains(" enters", true)) ", and enters tapped" else "")
+        }
         // Triggers, plus keyword triggers the game writes out ("Battle cry: ...") and Saga chapters.
         if (triggerStart.containsMatchIn(line) || Sagas.isChapter(line) || caught.any { same(it.second.text, line) }) {
             val hits = caught.filter { same(it.second.text, line) }
             val mine = hits.map { it.second }
             if (mine.isEmpty()) return LineCheck(line, Handling.YOURS, "The game doesn't watch for this trigger")
             val actions = mine.flatMap { it.actions + it.modes.flatMap { m -> m.actions } }
-            val does = actions.map { describe(it.kind) }.distinct()
+            val does = actions.map { describe(it) }.distinct()
             val events = hits.map { it.first }.distinct()
             val sig = if (mine.any { it.modes.isNotEmpty() || it.makesCopy }) Learned.MODES else Learned.signature(mine.first().actions)
             val auto = mine.any { Etb.isSimple(it) }
@@ -332,14 +337,14 @@ object CardCheck {
             }.copy(script = mine.any { it.fromScript }, scriptDiff = mine.firstNotNullOfOrNull { it.compare }.orEmpty())
         }
         if (loyaltyLine.containsMatchIn(line)) {
-            val does = Etb.actions(line.substringAfter(':'), p, ownTrigger = true).map { describe(it.kind) }.distinct()
+            val does = Etb.actions(line.substringAfter(':'), p, ownTrigger = true).map { describe(it) }.distinct()
             return if (does.isEmpty()) LineCheck(line, Handling.TAP, "Loyalty button adjusts loyalty; the effect is yours")
             else LineCheck(line, Handling.TAP, "Loyalty button: " + does.joinToString(", "))
         }
         if (manaLine.containsMatchIn(line)) return LineCheck(line, Handling.TAP, "Tap it to add the mana to your pool", skipAi = true)
         if (castLater.containsMatchIn(line)) return LineCheck(line, Handling.TAP, "From your hand: exiles it and reminds you when you can cast it")
         activated.firstOrNull { same(it.text, line) }?.let { a ->
-            val does = a.parts.map { part -> if (part.kind == PartKind.ETB) part.etb?.let { describe(it.kind) } ?: "does it" else part.kind.name.lowercase().replace('_', ' ') }.distinct()
+            val does = a.parts.map { part -> if (part.kind == PartKind.ETB) part.etb?.let { describe(it) } ?: "does it" else part.kind.name.lowercase().replace('_', ' ') }.distinct()
             return if (does.isEmpty()) LineCheck(line, Handling.REMINDER, "Activate button pays the cost (${a.cost.text}); the effect is yours")
             else LineCheck(line, Handling.TAP, "Activate button (${a.cost.text}): " + does.joinToString(", "))
         }
@@ -358,10 +363,58 @@ object CardCheck {
             null -> Unit
         }
         Explore.replacement(line)?.let { (auto, what) -> return LineCheck(line, if (auto) Handling.AUTO else Handling.REMINDER, what) }
+        replacementLine(line, p)?.let { return it }
         if (entersReplacement.containsMatchIn(line)) return LineCheck(line, Handling.AUTO, "Applied as it enters")
         if (Choices.kind(line) != null) return LineCheck(line, Handling.TAP, "Asks for the choice as it enters and fills it into the text")
         if (Copies.isCopyText(line)) return LineCheck(line, Handling.TAP, "Copy button makes the copy")
         return LineCheck(line, Handling.YOURS, "Rules text the app shows but doesn't act on")
+    }
+
+    /**
+     * A replacement or "an additional time" rule the engine applies (tokens, counters, life,
+     * damage, dies and enter triggers, colors), found by trying it on a board with only this card
+     * and a 2/2 of yours: what changes is what the card does.
+     */
+    private fun replacementLine(line: String, p: Permanent): LineCheck? {
+        val l = line.lowercase()
+        // An opponent's or a player's own counters ("If an opponent would", "If you would get"): not applied by the app.
+        if (l.startsWith("if an opponent would") || l.contains("you would get")) return null
+        val bear = GameRules.permanentFromCard(DeckCard(name = "Check Bear", typeLine = "Creature - Bear", power = "2", toughness = "2", colors = listOf("white"))).copy(sick = false)
+        val board = GameRules.newGame(null, listOf("You", "Opponent"), 40).copy(battlefield = listOf(p, bear))
+        fun applied(what: String) = LineCheck(line, Handling.AUTO, what)
+        return runCatching {
+            when {
+                "token" in l && ("would" in l || "instead" in l) -> {
+                    val spirit = TokenSpec("Spirit", 1, 1, listOf("white"))
+                    val plan = TokenRules.plan(board, spirit, 1)
+                    val other = TokenRules.replacement(board, spirit)
+                    when {
+                        other != null -> applied("Applied when you make creature tokens: ${other.label} instead")
+                        plan.total != 1 || plan.extras.isNotEmpty() -> applied(
+                            "Applied when you make tokens: " +
+                                listOfNotNull(if (plan.total != 1) "one becomes ${plan.total}" else null, *plan.extras.map { (t, n) -> "plus $n ${t.label}" }.toTypedArray()).joinToString(", "),
+                        )
+                        else -> null
+                    }
+                }
+                "counter" in l && ("would" in l || "instead" in l) ->
+                    CounterRules.modifiers(board, bear, Counters.PLUS).takeIf { it.isNotEmpty() }?.let { m ->
+                        applied("Applied when counters are put on your permanents: " + m.joinToString { if (it.plusOne) "one more" else "${it.amount} times as many" })
+                    }
+                "gain" in l && "life" in l && "would" in l ->
+                    Replacements.lifeGain(board, 1).takeIf { it.second.isNotEmpty() }?.let { applied("Applied when you gain life: 1 becomes ${it.first}") }
+                "damage" in l && "would" in l ->
+                    Replacements.damageToOpponent(board, bear, 1).takeIf { it.second.isNotEmpty() }?.let { applied("Applied to combat damage to opponents: 1 becomes ${it.first}") }
+                "additional time" in l -> when {
+                    Etb.extraDeathTimes(board, bear) > 0 -> applied("Your dies triggers come up an additional time")
+                    Etb.extraTimes(board, bear).first > 0 -> applied("Your enter triggers come up an additional time")
+                    else -> null
+                }
+                // A line that gives colors ("is all colors", "are colorless", "are the chosen color"), not one that only mentions them.
+                Regex("""\b(?:is|are) (?:an? )?(?:all colors|colorless|the chosen colou?r|(?:white|blue|black|red|green)\b)""").containsMatchIn(l) && "choose" !in l && "mana" !in l -> ColorChanges.changes(board.copy(battlefield = listOf(p.copy(chosen = p.chosen ?: "Blue"), bear)))[bear.id]?.let { applied("Applied on the battlefield and in combat: frames and \"black creature\"-style checks use the colors it gives") }
+                else -> null
+            }
+        }.getOrNull()
     }
 
     /** A trigger the game produced belongs to this line (step triggers are single sentences of it). */
@@ -371,6 +424,9 @@ object CardCheck {
         val y = norm(b)
         return x == y || (x.length >= 12 && y.contains(x)) || (y.length >= 12 && x.contains(y)) || x.startsWith("$y:")
     }
+
+    /** What an action does, in a few words: a card into your hand is told apart from one onto the battlefield. */
+    private fun describe(a: EtbAction): String = if (a.kind == EtbKind.PUT_CARD && a.toZone == "hand") "puts a card into your hand" else describe(a.kind)
 
     private fun describe(kind: EtbKind): String = when (kind) {
         EtbKind.COUNTERS -> "counters"
@@ -423,9 +479,10 @@ object CardCheck {
         val kin = p.copy(id = UUID.randomUUID().toString(), name = "Probe kin", isCommander = false)
         // Every color, for "whenever a black creature dies"; the host below is colorless, for "a nonwhite creature".
         val token = Permanent(name = "Probe", typeLine = "Token Creature - Soldier", basePower = "1", baseToughness = "1", isCreature = true, isToken = true, colors = listOf("white", "blue", "black", "red", "green"))
-        // A nontoken creature, for "whenever a nontoken creature you control...", and what an Aura or Equipment is on,
-        // so "equipped creature" and "enchanted creature" lines are seen the way games see them.
-        val host = Permanent(name = "Probe host", typeLine = "Creature - Human Soldier", basePower = "2", baseToughness = "2", isCreature = true)
+        // A nontoken creature with a +1/+1 counter, for "whenever a nontoken creature you control..." and "if it had a
+        // +1/+1 counter on it", and what an Aura or Equipment is on, so "equipped creature" and "enchanted creature"
+        // lines are seen the way games see them.
+        val host = Permanent(name = "Probe host", typeLine = "Creature - Human Soldier", basePower = "2", baseToughness = "2", isCreature = true, counters = mapOf(Counters.PLUS to 1))
         val attaches = Regex("""\b(Equipment|Aura)\b""").containsMatchIn(p.typeLine) && !p.isCreature
         val placed = if (attaches) p.copy(attachedTo = host.id) else p
         // Something of each other kind, for landfall, "an artifact you control", constellation.
@@ -436,6 +493,8 @@ object CardCheck {
             Permanent(name = "Probe land", typeLine = "Basic Land - Forest"),
             Permanent(name = "Probe artifact", typeLine = "Artifact"),
             Permanent(name = "Probe enchantment", typeLine = "Enchantment"),
+            // An opponent's creature, for "a creature you don't control" and "a creature an opponent controls".
+            Permanent(name = "Probe theirs", typeLine = "Creature - Human Soldier", basePower = "2", baseToughness = "2", isCreature = true, theirs = true),
         )
         val st = base.copy(battlefield = listOf(placed, kin, token, host) + others)
         val board = st.battlefield
@@ -450,7 +509,7 @@ object CardCheck {
             add("leaves") { Etb.leaveTriggers(st, e, toGraveyard = false) }
         }
         // Every creature attacks; then the token alone (Exalted).
-        val attacking = st.copy(battlefield = board.map { if (it.isCreature) it.copy(attacking = true, attackingId = opponent?.id) else it })
+        val attacking = st.copy(battlefield = board.map { if (it.isCreature && !it.theirs) it.copy(attacking = true, attackingId = opponent?.id) else it })
         add("attacks") { Combat.attackTriggers(attacking, attacking.battlefield.filter { it.attacking }) }
         val alone = st.copy(battlefield = board.map { if (it.id == token.id) it.copy(attacking = true, attackingId = opponent?.id) else it })
         add("attacks") { Combat.attackTriggers(alone, alone.battlefield.filter { it.attacking }) }

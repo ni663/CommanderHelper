@@ -42,11 +42,13 @@ data class PutRequest(
     /** "That creature is a black Zombie in addition to its other colors and types". */
     val addTypes: List<String> = emptyList(),
     val addColors: List<String> = emptyList(),
+    /** Into your hand instead (Gravedigger, a tutor). */
+    val toHand: Boolean = false,
 )
 
 /**
- * Pick the card: from your graveyard for reanimation, otherwise from your deck list (your hand
- * and library aren't tracked). Cards that fit the trigger come first; Show all lists the rest.
+ * Pick the card: from your graveyard for reanimation (or to return to your hand), otherwise from
+ * your deck list (your library isn't tracked). Cards that fit the trigger come first; Show all lists the rest.
  */
 @Composable
 fun PutCardDialog(
@@ -67,11 +69,12 @@ fun PutCardDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Put a card onto the battlefield") },
+        title = { Text(if (request.toHand) "Put a card into your hand" else "Put a card onto the battlefield") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "${request.source}: ${request.filter ?: "a"} card from your ${request.fromZone}, onto the battlefield$how." +
+                    if (request.toHand) "${request.source}: ${request.filter ?: "a"} card from your ${request.fromZone}, into your hand (Zones > Hand)."
+                    else "${request.source}: ${request.filter ?: "a"} card from your ${request.fromZone}, onto the battlefield$how." +
                         if (request.attacking) " It's tapped even with vigilance, and it never attacked, so attack triggers don't happen." else "",
                     style = MaterialTheme.typography.bodySmall,
                 )

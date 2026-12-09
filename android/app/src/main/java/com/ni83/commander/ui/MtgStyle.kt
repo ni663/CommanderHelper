@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ni83.commander.R
+import com.ni83.commander.game.ColorChanges
+import com.ni83.commander.game.Permanent
 
 // The table look: card-frame borders in each card's mana colors, gold for legends, Cinzel for
 // names and headings (the closest open font to the card titles), EB Garamond for rules text, and
@@ -127,7 +129,24 @@ object ManaFrame {
             else -> listOf(Colorless)
         }
     }
+
+    /** A permanent's frame in its colors now: [changed] when a card changes them (Painter's Servant), else its own. */
+    fun of(p: Permanent, changed: List<String>? = null): List<Color> =
+        if (changed != null) of(changed, p.typeLine) else of(p.colors, p.typeLine, p.manaCost)
 }
+
+/**
+ * A token's name with its own colors ("White and black Spirit"): a white Spirit and a white and
+ * black one are different tokens. Colorless noncreature tokens (Treasure) and other cards keep
+ * their name.
+ */
+fun boardName(p: Permanent): String =
+    if (!p.isToken || p.copyOf != null || (p.colors.isEmpty() && !p.isCreature)) p.name
+    else ColorChanges.words(p.colors).replaceFirstChar { it.uppercase() } + " " + p.name
+
+/** "Now white and black (Painter's Servant)": a permanent whose colors a card changes. */
+fun colorChangeNote(changed: ColorChanges.Changed?): String? =
+    changed?.let { "Now ${ColorChanges.words(it.colors)} (${it.by.joinToString()})" }
 
 /** The frame as a brush: one color, or the colors across the card. */
 fun frameBrush(frame: List<Color>): Brush =

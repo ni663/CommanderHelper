@@ -955,6 +955,48 @@ private fun Choice(
 @Suppress("SpellCheckingInspection")
 private object ReleaseNotes {
     val latest: List<Pair<String, List<String>>> = listOf(
+        "3.21.2" to listOf(
+            "Fixed: when a card's script left a line to you but the AI had read it, the AI's reading was dropped too. The one that does something now runs",
+            "Fixed: \"If you would gain life while you have 5 or less life\" (Phial of Galadriel) and other replacements with a condition applied all the time. They apply only when it holds",
+            "Fixed: damage doubled for one player (Sawhorn Nemesis's chosen player) was doubled for every opponent. An enchanted player's curse (Curse of Bloodletting) is yours to apply",
+            "Fixed: Auntie Ool and other \"if you don't control that creature\" steps checked the whole board instead of that creature",
+            "Fixed: \"Search your library for any number of cards named ...\" and \"an Aura and/or an Equipment\" offered a single pick; they're yours again",
+            "Fixed: a dying card's own count (\"its power\") is the only one counted as it last was; \"for each creature you control\" is counted when it resolves",
+            "Athreos's \"return it to your hand unless target opponent pays 3 life\" reads as returning the card, not the opponent",
+            "Rules check: lines like \"enters tapped and doesn't untap during your untap step\" (Grimgrin) say the app keeps it tapped; \"if it had a +1/+1 counter on it\" dies triggers (Basri's Lieutenant) are checked; \"Players may spend mana as though...\" isn't read as a color change",
+            "The Theirs died button is worked out only when the battlefield changes, not on every life change",
+        ),
+        "3.21.1" to listOf(
+            "Fixed: a trigger the AI had read and the card's script also ran came up twice (Black Market got 2 charge counters for each creature that died, before Teysa Karlov's doubling). The script's runs alone now",
+            "Opponents' creatures dying: \"Theirs died\" on the battlefield (shown when something of yours cares) and Opponents' creatures died in the game menu: say how many died and how many were tokens, and Blood Artist, Black Market, Falkenrath Noble and the like come up, doubled by Teysa Karlov. \"A creature you control\" ones (Zulaport Cutthroat) don't",
+            "Combat: their blockers your attackers kill, and their attackers your blockers kill, set off those triggers too",
+            "Removal spells (Swords to Plowshares, Path to Exile, Beast Within): the cast screen asks whose target it was. An opponent's: pick the player and its power, and they gain the life (or create the token); a creature that's destroyed sets off your death triggers. One of yours: it leaves the battlefield and you get the life or token",
+            "\"Return target creature card from your graveyard to your hand\" (Gravedigger, Lord of the Undead, Ghoulraiser) and \"search your library for a card, put it into your hand\": pick the card and it goes into your hand (Zones > Hand)",
+            "Fixed: \"its controller creates a token\" (Beast Within) offered the token to you",
+        ),
+        "3.21.0" to listOf(
+            "Combat damage, redone: a blocked attacker lists each blocker on its own, with its power, toughness, and Deathtouch, First strike, Double strike, Lifelink, and Indestructible. Your attacker's damage goes to them in the order shown (enough to kill each before the next; Move up changes who gets it first), with the rest to the player only with trample. Each blocker says what it takes and whether it dies, and your attacker says what it takes and whether it dies. + Another blocker adds one; menace starts with two",
+            "Combat damage follows first strike on both sides: a first strike blocker kills your attacker before it deals damage, and a blocker your first striker kills deals none back",
+            "Fixed: with card scripts, two abilities that start the same way (Keeper of the Accord's \"if that player controls more creatures\" and \"more lands\") could both do the first one's effect. Each now does its own",
+            "Card scripts: \"you gain life\" and \"create a token\" for the card's controller (many dies triggers, Brindle Shoat, Anodet Lurker) are done for you instead of by hand; \"If you're the monarch, ... instead\" (Court of Grace) makes the right token; \"double the +1/+1 counters on each creature you control\" (Kalonian Hydra) is done for you",
+            "\"Return it to the battlefield ... transformed\" (Ojer Taq) brings the card back with its other face up",
+            "\"Create X tokens, where X is its power\" and the like on a card that dies or leaves count it as it last was (Elenda makes one Vampire per power, counters included)",
+            "Fixed: with the text reading, \"whenever a creature you control dies\" also came up for an opponent's creature",
+            "Panharmonicon and Yarok's current wording (\"entering causes\") makes enter triggers happen an additional time again",
+            "\"Half the number of Zombies you control, rounded down\" is counted (Endless Ranks of the Dead)",
+            "A token is never read as a card that shares its name",
+            "Rules check: replacement and \"an additional time\" lines (Hardened Scales, Doubling Season, Anointed Procession, Ojer Taq, Teysa Karlov, Boon Reflection, Furnace of Rath, Painter's Servant) say what the app applies instead of \"Rules text the app shows but doesn't act on\". Triggers about opponents' creatures are checked too (they said \"The game doesn't watch for this trigger\")",
+        ),
+        "3.20.1" to listOf(
+            "Fixed: with card scripts, Ojer Taq made twice as many creature tokens instead of three times (its script says \"Thrice\", which was read as the default of twice). Teysa, Mondrak, and Ojer Taq on one Afterlife now make 12 Spirits, as they should",
+            "Fixed: Kaya the Inexorable's +1 didn't put the ghostform counter on (\"up to one target nontoken creature\" wasn't read), and \"It gains ...\" asked for the creature a second time. Now the counter goes on, and the ability goes on the same creature without asking again",
+            "A token replacement the app can't work out (\"half that many\") is no longer treated as doubling",
+            "Tokens are named with their colors on the battlefield, the card sheet, and the attack and damage screens (\"White Spirit ×6\", \"White and black Spirit ×12\"), so different tokens with the same name are easy to tell apart. The attack screen also keeps them in separate rows now (it grouped them by name, power, and keywords only)",
+            "Frames show each permanent's colors now: with Painter's Servant out, a white Spirit is framed white and black, with \"Now white and black (Painter's Servant)\" on it, and it's white again when Painter's Servant leaves. Cards whose data has no colors get them from their mana cost (devoid stays colorless), so a changed color adds to the right ones",
+            "Your emblems show in your command zone on the Zones tab, with Remove and Add emblem there too (they're still on your player card)",
+            "Fixed: release builds stopped at lint (\"you must upgrade your Fragment version to 1.3.0\"); the phone and watch apps now use a current Fragment library",
+            "The README has a License section: GPL-3 (LICENSE), Forge's data, the fonts, and Wizards of the Coast's Fan Content notice",
+        ),
         "3.20.0" to listOf(
             "Checked against every card in Forge's latest scripts (34,000+, December 4): about 1,300 more steps in triggers and activated abilities are now done for you instead of by hand, from 46% of all steps to 50%",
             "\"It\" after a target is that target: \"put a +1/+1 counter on target creature. It gains trample\" asks for the creature once",

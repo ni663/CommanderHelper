@@ -155,6 +155,7 @@ import com.ni83.commander.game.ProliferateTarget
 import com.ni83.commander.game.ProliferateUse
 import com.ni83.commander.game.ReadBy
 import com.ni83.commander.game.Reminder
+import com.ni83.commander.game.Removal
 import com.ni83.commander.game.Replacements
 import com.ni83.commander.game.RulesPrompt
 import com.ni83.commander.game.SpellCounting
@@ -185,6 +186,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 @Composable
 fun GameScreen(
@@ -218,6 +220,7 @@ fun GameScreen(
     var showAttack by remember { mutableStateOf(false) }
     var showDamage by remember { mutableStateOf(false) }
     var showBlock by remember { mutableStateOf(false) }
+    var showTheirDeaths by remember { mutableStateOf(false) }
     var lastDefender by rememberSaveable { mutableStateOf<String?>(null) }
     // A trigger puts a card onto the battlefield (Kaalia, Sneak Attack, reanimation): which card.
     var putRequest by remember { mutableStateOf<PutRequest?>(null) }
@@ -853,7 +856,7 @@ fun GameScreen(
             notify("Emblem: $name")
             original.copy(
                 resolution = original.resolution.copy(emblems = emptyList()),
-                note = listOfNotNull(original.note, "You got the emblem" + (if (emblems.size > 1) "s" else "") + " (on your player card).").joinToString(" "),
+                note = listOfNotNull(original.note, "You got the emblem" + (if (emblems.size > 1) "s" else "") + " (in your command zone, on the Zones tab).").joinToString(" "),
             )
         }
         if (!alwaysShow && !request.resolution.hasActions && request.triggers.isEmpty() && request.effects.isNotEmpty()) {
@@ -1188,7 +1191,7 @@ fun GameScreen(
             val back = Zones.returnCard(st, card.id, null)
             val arrived = back.battlefield.firstOrNull { it.id !in beforeIds } ?: return@update back
             val dressed = back.copy(battlefield = back.battlefield.map { p ->
-                if (p.id == arrived.id) TypeChanges.addTypes(p, a.addTypes, a.addColors).copy(tapped = a.enterTapped) else p
+                if (p.id == arrived.id) TypeChanges.addTypes(if (a.transformed) Faces.transform(p) else p, a.addTypes, a.addColors).copy(tapped = a.enterTapped) else p
             })
             if (a.amount > 0) CounterRules.addAuto(dressed, arrived.id, a.counterType, a.amount) else dressed
         }
@@ -1196,6 +1199,16 @@ fun GameScreen(
     }
 
     fun putOntoBattlefield(req: PutRequest, card: DeckCard?, fromGraveyard: ZoneCard?) {
+        // Into your hand instead: back from your graveyard, or found in your library.
+        if (req.toHand) {
+            when {
+                fromGraveyard != null -> game.update("${req.source}: ${fromGraveyard.name} from your graveyard to your hand") { Zones.fromZone(it, fromGraveyard.id, Zone.GRAVEYARD, Zone.HAND) }
+                card != null -> game.update("${req.source}: ${card.name} from your library to your hand") { st -> st.copy(hand = st.hand + Zones.toZoneCard(GameRules.permanentFromCard(card))) }
+                else -> return
+            }
+            notify("${fromGraveyard?.name ?: card?.name} is in your hand (Zones > Hand)")
+            return
+        }
         val how = when {
             req.attacking -> " tapped and attacking" + (req.defenderName?.let { " $it" } ?: "")
             req.tapped -> " tapped"
@@ -1533,6 +1546,7 @@ fun GameScreen(
                     defenderName = defenderId?.let { id -> st?.players?.firstOrNull { it.id == id }?.name },
                     addTypes = a.addTypes,
                     addColors = a.addColors,
+                    toHand = a.toZone == "hand",
                 )
             }
             EtbKind.RETURN_CARD -> {
@@ -1554,6 +1568,7 @@ fun GameScreen(
                         counters = a.amount,
                         addTypes = a.addTypes,
                         addColors = a.addColors,
+                        transformed = a.transformed,
                     )
                     game.update("${t.source}: ${card.name} returns at the beginning of the next end step") { it.copy(delayed = it.delayed + waiting) }
                     notify("${card.name} comes back at the next end step")
@@ -1674,6 +1689,59 @@ fun GameScreen(
         notify("${ids.size} attacking$who")
     }
 
+    // Opponents' creatures died (removal, a wipe, combat): your "whenever a creature dies" triggers for them.
+    fun theirCreaturesDied(dead: List<Permanent>, title: String) {
+        val st = game.state.value ?: return
+        if (dead.isEmpty()) return
+        game.update(title) { it }
+        val triggers = Etb.opponentsDied(st, dead)
+        if (triggers.isNotEmpty()) incoming = incoming + EtbRequest(title, "", "", triggers)
+    }
+
+    // A removal spell's target: an opponent's (they gain or lose the life, make the token; a creature that
+    // died sets off your death triggers) or one of yours (it leaves, and you get what its controller gets).
+    fun resolveRemoval(source: String, r: Removal, pick: RemovalPick) {
+        val st = game.state.value ?: return
+        val to = when (r.verb) {
+            "destroy" -> Zone.GRAVEYARD
+            "exile" -> Zone.EXILE
+            else -> Zone.HAND
+        }
+        val opponentId = pick.opponentId
+        if (opponentId != null) {
+            val name = st.players.firstOrNull { it.id == opponentId }?.name ?: "They"
+            val change = if (r.stat != null) r.lifeSign * pick.value else 0
+            val did = listOfNotNull(
+                if (change != 0) "$name ${if (change > 0) "gains" else "loses"} ${abs(change)} life" else null,
+                r.token?.let { "$name creates ${it.label}" },
+            )
+            val done = when (r.verb) {
+                "destroy" -> "destroyed"
+                "exile" -> "exiled"
+                else -> "returned"
+            }
+            game.update("$source: $done $name's ${r.what}" + did.joinToString("") { ", $it" }) { s0 ->
+                if (change == 0) s0 else s0.copy(players = s0.players.map { if (it.id == opponentId) it.copy(life = it.life + change) else it })
+            }
+            if (r.verb == "destroy" && r.what.contains("creature")) theirCreaturesDied(listOf(Etb.theirCreature(power = pick.value, token = pick.token)), "$name's creature died ($source)")
+            return
+        }
+        val p = st.battlefield.firstOrNull { it.id == pick.permanentId } ?: return
+        val stats = StaticEffects.compute(st)[p.id]
+        val value = when (r.stat) {
+            "power" -> stats?.power ?: p.power(0)
+            "toughness" -> stats?.toughness ?: p.toughness(0)
+            "mana value" -> Regex("""\{([^}]+)\}""").findAll(p.manaCost.orEmpty()).sumOf { m -> m.groupValues[1].toIntOrNull() ?: if (m.groupValues[1].equals("X", true)) 0 else 1 }
+            else -> 0
+        }.coerceAtLeast(0)
+        moveFromBattlefield(p, to)
+        val change = r.lifeSign * value
+        if (change != 0) game.update("$source: you ${if (change > 0) "gain" else "lose"} ${abs(change)} life") { s0 ->
+            s0.copy(players = s0.players.map { if (it.isMe) it.copy(life = it.life + change) else it })
+        }
+        r.token?.let { createTokens(it, 1) }
+    }
+
     // Combat damage by the rules: first strike first, double strike twice, trample over blockers,
     // deathtouch, lifelink, infect, toxic. Each step's "deals combat damage" triggers in that order.
     fun combatDamageNow(blocks: Map<String, Combat.Block>, fallbackDefender: String?) {
@@ -1689,16 +1757,20 @@ fun GameScreen(
                 }.ifBlank { "nothing through" }
         }
         val gained = steps.sumOf { it.lifelink }
-        val back = blocks.filterValues { it.back > 0 }
+        val fights = Combat.fights(steps)
+        val back = fights.filterValues { it.taken > 0 }
+        val killed = fights.values.sumOf { f -> f.blockers.count { it.dies } }
         // Their blockers with lifelink: the blocking player gains what those blockers dealt.
-        val theirGain = Combat.blockerLifelink(st0, blocks, fallbackDefender)
+        val theirGain = Combat.blockerLifelink(st0, fights, fallbackDefender)
         val log = "Combat: $line" + (if (gained > 0) ", you gain $gained" else "") +
-            (if (back.isNotEmpty()) ", blockers dealt back ${back.values.sumOf { it.back }}" else "") +
+            (if (killed > 0) ", $killed blocker${if (killed == 1) "" else "s"} died" else "") +
+            (if (back.isNotEmpty()) ", blockers dealt back ${back.values.sumOf { it.taken }}" else "") +
             theirGain.entries.joinToString("") { (id, n) -> ", ${names[id] ?: "they"} gains $n (lifelink)" }
         game.update(log) { st ->
-            val after = Combat.damageSteps(st, attackerIds, blocks, fallbackDefender).lastOrNull()?.state ?: st
+            val now = Combat.damageSteps(st, attackerIds, blocks, fallbackDefender)
+            val after = now.lastOrNull()?.state ?: st
             // Damage the blockers dealt back: lethal kills an attacker (not an indestructible one), with its dies triggers.
-            Combat.damageBack(after, blocks).let { hurt ->
+            Combat.damageBack(after, Combat.fights(now)).let { hurt ->
                 hurt.copy(
                     battlefield = hurt.battlefield.map { it.copy(attacking = false, attackingId = null) },
                     players = hurt.players.map { pl -> theirGain[pl.id]?.let { pl.copy(life = pl.life + it) } ?: pl },
@@ -1706,8 +1778,14 @@ fun GameScreen(
             }
         }
         back.keys.forEach { id ->
-            game.state.value?.battlefield?.firstOrNull { it.id == id }?.let { p -> fire(GameEvent(EventKind.DEALT_DAMAGE, blocks[id]?.back ?: 0, listOf(p)), "${p.name} dealt damage") }
+            game.state.value?.battlefield?.firstOrNull { it.id == id }?.let { p -> fire(GameEvent(EventKind.DEALT_DAMAGE, back[id]?.taken ?: 0, listOf(p)), "${p.name} dealt damage") }
         }
+        // Their blockers that died: your "whenever a creature dies" triggers for them (Blood Artist).
+        val deadBlockers = fights.entries.flatMap { (id, f) ->
+            val block = blocks[id] ?: return@flatMap emptyList()
+            f.blockers.mapIndexedNotNull { i, r -> if (r.dies) block.blockers.getOrNull(i)?.let { b -> Etb.theirCreature("Their blocker", b.power, b.toughness) } else null }
+        }
+        theirCreaturesDied(deadBlockers, "Their blockers died")
         steps.forEach { step ->
             val hitters = st0.battlefield.filter { it.id in step.hitterIds }
             val triggers = Combat.damageTriggers(st0, hitters)
@@ -1737,6 +1815,8 @@ fun GameScreen(
         if (d.gained > 0) game.update("Lifelink: you gain ${d.gained}") { st -> st.copy(players = st.players.map { if (it.isMe) it.copy(life = it.life + d.gained) else it }) }
         val now = game.state.value ?: return
         d.dealt.forEach { (id, n) -> now.battlefield.firstOrNull { it.id == id }?.let { p -> fire(GameEvent(EventKind.DEALT_DAMAGE, n, listOf(p)), "${p.name} dealt damage") } }
+        // Their attackers your blockers killed: your "whenever a creature dies" triggers for them.
+        theirCreaturesDied(d.theirDead.map { Etb.theirCreature(it.name, it.power, it.toughness) }, "Their attackers died")
         notify(line.replaceFirstChar { it.uppercase() })
     }
 
@@ -1984,6 +2064,7 @@ fun GameScreen(
                         DropdownMenuItem(text = { Text("Attack...") }, onClick = { menuOpen = false; startAttack() })
                         DropdownMenuItem(text = { Text("Block...") }, onClick = { menuOpen = false; showBlock = true })
                         DropdownMenuItem(text = { Text("Removal or board wipe...") }, onClick = { menuOpen = false; wipeSpec = WipeSpec() })
+                        DropdownMenuItem(text = { Text("Opponents' creatures died...") }, onClick = { menuOpen = false; showTheirDeaths = true })
                         DropdownMenuItem(text = { Text("Turn order") }, onClick = { menuOpen = false; showTurnOrder = true })
                         DropdownMenuItem(text = { Text("Life history") }, onClick = { menuOpen = false; lifeHistoryFor = "" })
                         DropdownMenuItem(text = { Text("Monarch / Initiative") }, onClick = { menuOpen = false; showMarkers = true })
@@ -2136,6 +2217,7 @@ fun GameScreen(
                     onAttack = { startAttack() },
                     onCombatDamage = { showDamage = true },
                     onBlock = { showBlock = true },
+                    onTheirDeaths = { showTheirDeaths = true },
                 )
                 else -> ZonesTab(
                     state = s,
@@ -2148,6 +2230,10 @@ fun GameScreen(
                     onCastLater = { card -> castFromExile(card) },
                     onTimeCounters = { card, n ->
                         game.update(null) { st -> st.copy(exile = st.exile.map { if (it.id == card.id) it.copy(timeCounters = n) else it }) }
+                    },
+                    onAddEmblem = { emblemFor = s.me },
+                    onRemoveEmblem = { e ->
+                        game.update("Emblem removed: ${e.name}") { st -> st.copy(emblems = st.emblems.filterNot { it.id == e.id }) }
                     },
                 )
             }
@@ -2389,6 +2475,14 @@ fun GameScreen(
             onDismiss = { showAttack = false },
         )
     }
+    if (showTheirDeaths) {
+        TheirDeathsDialog(
+            state = s,
+            onDone = { dead -> showTheirDeaths = false; theirCreaturesDied(dead, if (dead.size == 1) "An opponent's creature died" else "${dead.size} of opponents' creatures died") },
+            onDismiss = { showTheirDeaths = false },
+        )
+    }
+
     if (showBlock) {
         BlockDialog(
             state = s,
@@ -2721,6 +2815,9 @@ fun GameScreen(
                 game.update("${request.source}: added ${option.label}") { ManaAbilities.add(it, option) }
                 notify("${request.source}: +${ManaAbilities.describe(option)}")
             },
+            removalTargets = request.resolution.removal?.let { r -> s.battlefield.filter { Etb.cardFits(r.what, it.typeLine) }.map { it.id to boardName(it) } }.orEmpty(),
+            opponents = s.players.filter { !it.isMe && !it.isDeadByRules }.map { it.id to "${it.name} (${it.life})" },
+            onRemoval = { pick -> request.resolution.removal?.let { resolveRemoval(request.source, it, pick) } },
             onDismiss = { closeResolve(request) },
         )
     }

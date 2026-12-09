@@ -173,6 +173,11 @@ object Dynamic {
     fun autoCount(key: String, source: Permanent, printed: GameState): Int? {
         // X is what was paid: asked each time.
         if (key == key(X_PAID)) return null
+        // "half the number of Zombies you control, rounded down" (or up): half of the count.
+        Regex("""^half (?:the number of |the total number of )?(.+?),? rounded (down|up)$""").find(key)?.let { m ->
+            val whole = autoCount(key(m.groupValues[1]), source, printed) ?: return null
+            return if (m.groupValues[2] == "up") (whole + 1) / 2 else whole / 2
+        }
         val state = StaticEffects.boardWithTypes(printed)
         val k = key.removeSuffix(" on the battlefield")
         // Devotion (CR 700.5): "your devotion to black", "your devotion to black and red", "devotion to that color".

@@ -21,10 +21,10 @@ data class ScriptReplacement(
  */
 object Replacements {
 
-    /** The script's arithmetic on the replaced amount: "ReplaceCount$CounterNum/Plus.1" -> +1, "/Twice" -> x2. */
+    /** The script's arithmetic on the replaced amount: "ReplaceCount$CounterNum/Plus.1" -> +1, "/Twice" or "Twice" -> x2, "Thrice" -> x3. */
     private fun arithmetic(svar: String?): Pair<Int, Int>? {
         val text = svar?.trim() ?: return null
-        val m = Regex("""/(Twice|Times|Plus|Minus|Thrice)(?:\.(\d+))?$""").find(text) ?: return null
+        val m = Regex("""(?:^|/)(Twice|Times|Plus|Minus|Thrice)(?:\.(\d+))?$""").find(text) ?: return null
         val n = m.groupValues[2].toIntOrNull()
         return when (m.groupValues[1]) {
             "Twice" -> 0 to 2
@@ -39,8 +39,16 @@ object Replacements {
         TriggerScanner.sources(state).filter { !it.theirs }.flatMap { src ->
             val face = ScriptBook.face(src) ?: return@flatMap emptyList()
             if (!scripted(src)) return@flatMap emptyList()
-            face.replacements.filter { it.type == event && (it.params["ActiveZones"] ?: "Battlefield").contains("Battlefield") }.map { Triple(src, face, it) }
+            face.replacements.filter { it.type == event && (it.params["ActiveZones"] ?: "Battlefield").contains("Battlefield") && holds(state, src, face, it) }.map { Triple(src, face, it) }
         }
+
+    /** Its condition ("while you have 5 or less life": CheckSVar$ Y | SVarCompare$ LE5) holds on the board; one it can't count doesn't apply. */
+    private fun holds(state: GameState, src: Permanent, face: ScriptFace, r: ScriptNode): Boolean {
+        val v = r.params["CheckSVar"] ?: return true
+        val ctx = ScriptContext(state, src)
+        val n = ScriptCount.value(v, face, ctx) ?: return false
+        return ScriptCount.compare(n, r.params["SVarCompare"] ?: "GE1", face, ctx) == true
+    }
 
     /**
      * Whether [src]'s replacement effects come from its script, so its text isn't read for the
@@ -79,7 +87,9 @@ object Replacements {
             val text = CardScripts.named(r.description.orEmpty(), face)
             when (with.params["Type"]) {
                 "Amount" -> {
-                    val factor = with.params["Amount"]?.let { a -> arithmetic(face.svars[a] ?: a)?.second ?: a.toIntOrNull() } ?: 2
+                    // No amount: twice. One the app can't read ("half that many"): not applied.
+                    val raw = with.params["Amount"]
+                    val factor = if (raw == null) 2 else arithmetic(face.svars[raw] ?: raw)?.second ?: raw.toIntOrNull() ?: return@mapNotNull null
                     ScriptReplacement(src.name, text, times = factor) to null
                 }
                 "AddToken" -> {
@@ -113,14 +123,22 @@ object Replacements {
      * much damage plus 2" (Torbran). The player being dealt damage picks the order (CR 616.1), so
      * doubling comes first: the smaller total.
      */
-    fun damageToOpponent(state: GameState, source: Permanent, amount: Int): Pair<Int, List<String>> {
+    fun damageToOpponent(state: GameState, source: Permanent, amount: Int, defenderId: String? = null): Pair<Int, List<String>> {
         if (amount <= 0) return amount to emptyList()
+        val defender = defenderId ?: state.players.firstOrNull { !it.isMe }?.id
         val found = replacements(state, "DamageDone").mapNotNull { (src, face, r) ->
             val ctx = ScriptContext(state, src)
             r.params["ValidSource"]?.let { if (ScriptMatch.card(it, source, ctx) != true) return@mapNotNull null }
             val target = r.params["ValidTarget"]
-            if (target != null && target.split(',').none { it.trim().startsWith("Player") || it.trim().startsWith("Opponent") }) return@mapNotNull null
-            if (target != null && target.split(',').all { it.trim().startsWith("You") || it.trim() == "Player.You" }) return@mapNotNull null
+            if (target != null) {
+                // Which player it's about: an opponent, the chosen player (Sawhorn Nemesis); one the app can't tell (an enchanted player) doesn't apply.
+                val players = target.split(',').map { it.trim() }.filter { it.startsWith("Player") || it.startsWith("Opponent") }
+                val fits = players.any { alt ->
+                    if (alt == "Player.Chosen") src.chosen != null && src.chosen == state.players.firstOrNull { it.id == defender }?.name
+                    else ScriptMatch.player(alt, defender, ctx) == true
+                }
+                if (!fits) return@mapNotNull null
+            }
             val with = r.refs["ReplaceWith"]?.firstOrNull()?.takeIf { it.params["VarName"] == "DamageAmount" } ?: return@mapNotNull null
             arithmetic(with.params["VarValue"]?.let { face.svars[it] ?: it })?.let { (plus, times) -> Triple(src.name, plus, times) }
         }

@@ -15,6 +15,8 @@ object ScriptBook {
     /** The face of [p]'s script that's up (a copy uses what it copies), or null when there's none. */
     fun face(p: Permanent): ScriptFace? {
         if (p.name.startsWith("Emblem: ")) return null
+        // A token that isn't a copy of a card is its own text, even when a card shares its name.
+        if (p.isToken && p.copyOf == null && p.cardName == null) return null
         for (name in listOfNotNull(p.name, p.cardName).distinct()) {
             val script = lookup(name) ?: continue
             script.face(p.name)?.let { return it }
@@ -313,6 +315,8 @@ object ScriptCount {
                 s.counters.entries.firstOrNull { it.key.equals(kind, true) }?.value ?: 0
             }
             body == "YourLifeTotal" -> state.me?.life
+            // "Count$Monarch.1.0": the first number if you're the monarch, else the second.
+            body.startsWith("Monarch.") -> body.split('.').let { parts -> (if (state.monarchId != null && state.monarchId == state.me?.id) parts.getOrNull(1) else parts.getOrNull(2))?.toIntOrNull() }
             // Devotion (CR 700.5): "Devotion.White", "DevotionDual.White.Black", "Devotion.Chosen".
             body.startsWith("Devotion") -> {
                 val colors = body.substringAfter('.').split('.').mapNotNull { c -> if (c == "Chosen") src?.chosen?.let { Devotion.letter(it) } else Devotion.letter(c) }.toSet()
@@ -605,6 +609,14 @@ object ScriptTriggers {
         return sameEvent == 1
     }
 
+    /** How much of an engine trigger's text a script description shares from the start (two lines that start alike: the closer one). */
+    private fun closeness(description: String, engineText: String, face: ScriptFace, permanentName: String): Int {
+        val names = listOf(face.name, permanentName, face.name.substringBefore(','), permanentName.substringBefore(','))
+        val d = letters(normal(description, names))
+        val e = letters(normal(engineText, names))
+        return d.zip(e).takeWhile { (a, b) -> a == b }.size
+    }
+
     /** A script trigger as one you can act on: what the script does as the app's buttons, the rest listed for you. */
     private fun toTrigger(state: GameState, h: ScriptHit): EtbTrigger {
         val text = CardScripts.named(h.trigger.description.orEmpty(), h.face)
@@ -685,14 +697,21 @@ object ScriptTriggers {
         // One ability, however many times either side counted it.
         fun key(h: ScriptHit) = h.source.id + "|" + h.trigger.description
         val matched = mutableSetOf<String>()
+        fun fits(h: ScriptHit, t: EtbTrigger) = h.source.id == t.sourceId && h.trigger.description?.let { sameAbility(it, t.text, h.face, h.source.name) } == true
+        fun close(h: ScriptHit, t: EtbTrigger) = closeness(h.trigger.description.orEmpty(), t.text, h.face, h.source.name)
+        val engineOwn = engine.filter { !it.fromAi && !it.fromScript && it.sourceId != null }
         val out = engine.mapNotNull { t ->
             if (t.fromAi || t.fromScript || t.sourceId == null) return@mapNotNull t
-            val candidates = hits.filter { h -> h.source.id == t.sourceId && h.trigger.description?.let { sameAbility(it, t.text, h.face, h.source.name) } == true }
+            val candidates = hits.filter { h -> fits(h, t) }
             // The script has this ability for this kind of event and it didn't fire: what sets it off
             // is the script's call (its card matcher), so the text reading's guess is dropped.
             if (candidates.isEmpty()) return@mapNotNull if (prefer && scriptDeclines(state, events, t)) null else t
             candidates.forEach { matched += key(it) }
-            val hit = candidates.firstOrNull { it.subject?.id == t.subjectId } ?: candidates.first()
+            // Two abilities that start alike ("At the beginning of each opponent's end step, if that player controls more ..."):
+            // each engine line takes the script ability closest to it, the one no other line is closer to.
+            val mine = candidates.filter { h -> engineOwn.filter { fits(h, it) }.maxByOrNull { close(h, it) }?.text == t.text }.ifEmpty { candidates }
+            val bySubject = mine.filter { it.subject?.id == t.subjectId }.ifEmpty { mine }
+            val hit = bySubject.maxBy { close(it, t) }
             val script = toTrigger(state, hit)
             // They differ when what the app does for you differs; by-hand wording isn't a difference.
             val differ = doneFor(t) != doneFor(script)

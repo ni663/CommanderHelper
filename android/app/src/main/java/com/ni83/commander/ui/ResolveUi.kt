@@ -18,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,6 +46,7 @@ import com.ni83.commander.game.ManaAbilities
 import com.ni83.commander.game.ManaOption
 import com.ni83.commander.game.Permanent
 import com.ni83.commander.game.Reminder
+import com.ni83.commander.game.Removal
 import com.ni83.commander.game.Resolution
 import com.ni83.commander.game.TokenSpec
 import com.ni83.commander.game.WipeSpec
@@ -81,6 +83,10 @@ fun ResolveDialog(
     /** What it can animate (for "target land"), id and name. */
     animateTargets: List<Pair<String, String>> = emptyList(),
     onAnimate: ((AnimateSpec, String?) -> Unit)? = null,
+    /** A removal spell's possible targets on your side, and the opponents, id and name. */
+    removalTargets: List<Pair<String, String>> = emptyList(),
+    opponents: List<Pair<String, String>> = emptyList(),
+    onRemoval: ((RemovalPick) -> Unit)? = null,
 ) {
     var done by remember { mutableStateOf(setOf<String>()) }
     AlertDialog(
@@ -122,6 +128,11 @@ fun ResolveDialog(
                         }
                     }
                     res.tokens.forEach { spec -> TokenRow(spec, onTokens) }
+                    val removal = res.removal
+                    if (removal != null && onRemoval != null) {
+                        if ("removal" in done) Text("Done: ${removal.what}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        else RemovalSection(removal, removalTargets, opponents) { pick -> done = done + "removal"; onRemoval(pick) }
+                    }
                     val anim = res.animate
                     if (anim != null && onAnimate != null) {
                         if (anim.who == EtbWho.TARGET) {
@@ -144,6 +155,67 @@ fun ResolveDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
     )
+}
+
+/**
+ * Who a removal spell hit: one of yours ([permanentId]), or an opponent's: whose ([opponentId]),
+ * its power (or toughness, or mana value) for "life equal to its power" ([value]), and whether it
+ * was a token ([token]).
+ */
+data class RemovalPick(val permanentId: String? = null, val opponentId: String? = null, val value: Int = 0, val token: Boolean = false)
+
+/**
+ * The target of a removal spell: an opponent's (whose, its power for "its controller gains life
+ * equal to its power", whether it was a token), or one of yours from the battlefield.
+ */
+@Composable
+private fun RemovalSection(removal: Removal, mine: List<Pair<String, String>>, opponents: List<Pair<String, String>>, onPick: (RemovalPick) -> Unit) {
+    val onlyTheirs = Regex("""opponent controls|you don't control""").containsMatchIn(removal.what)
+    val onlyMine = !onlyTheirs && removal.what.contains("you control")
+    var theirs by remember { mutableStateOf(!onlyMine) }
+    var who by remember { mutableStateOf(opponents.firstOrNull()?.first) }
+    var value by remember { mutableIntStateOf(1) }
+    var token by remember { mutableStateOf(false) }
+    val creature = removal.what.contains("creature")
+    val verb = when (removal.verb) {
+        "destroy" -> "Destroy it"
+        "exile" -> "Exile it"
+        else -> "Return it"
+    }
+    Text("Target: ${removal.what}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    if (!onlyMine && !onlyTheirs) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = theirs, onClick = { theirs = true }, label = { Text("An opponent's") })
+            FilterChip(selected = !theirs, onClick = { theirs = false }, label = { Text("One of yours") })
+        }
+    }
+    val life = removal.stat?.let { stat -> (if (removal.lifeSign > 0) "gains" else "loses") to stat }
+    if (theirs) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            opponents.forEach { (id, name) -> FilterChip(selected = who == id, onClick = { who = id }, label = { Text(name) }) }
+        }
+        life?.let { (_, stat) -> Stepper("Its $stat", value, { value = it.coerceIn(0, 99) }, min = 0) }
+        if (removal.verb == "destroy" && creature) FilterChip(selected = token, onClick = { token = !token }, label = { Text("It was a token") })
+        val whose = opponents.firstOrNull { it.first == who }?.second ?: "Its controller"
+        val gets = listOfNotNull(
+            life?.let { (way, _) -> "$whose $way $value life" },
+            removal.token?.let { "$whose creates ${it.label}" },
+            removal.also?.let { it.replaceFirst(Regex("""(?i)^its controller"""), whose) },
+            if (removal.verb == "destroy" && creature) "your \"whenever a creature dies\" triggers come up" else null,
+        )
+        if (gets.isNotEmpty()) Text(gets.joinToString("; ").replaceFirstChar { it.uppercase() } + ".", style = MaterialTheme.typography.bodySmall)
+        FilledTonalButton(enabled = who != null, onClick = { onPick(RemovalPick(opponentId = who, value = value, token = token)) }) { Text(verb) }
+    } else {
+        val gets = listOfNotNull(
+            life?.let { (way, stat) -> "you $way life equal to its $stat" },
+            removal.token?.let { "you create ${it.label}" },
+        )
+        if (gets.isNotEmpty()) Text("Yours: " + gets.joinToString("; ") + ".", style = MaterialTheme.typography.bodySmall)
+        if (mine.isEmpty()) Text("Nothing of yours fits.", style = MaterialTheme.typography.bodySmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            mine.forEach { (id, name) -> FilledTonalButton(onClick = { onPick(RemovalPick(permanentId = id)) }) { Text(name) } }
+        }
+    }
 }
 
 @Composable

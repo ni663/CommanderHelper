@@ -97,15 +97,19 @@ fun ZonesTab(
     onInfo: (ZoneCard) -> Unit,
     onCastLater: (ZoneCard) -> Unit = {},
     onTimeCounters: (ZoneCard, Int) -> Unit = { _, _ -> },
+    onAddEmblem: () -> Unit = {},
+    onRemoveEmblem: (Emblem) -> Unit = {},
 ) {
     val me = state.me
     val later = state.exile.filter { CastLater.kindOf(it) != null }
+    // Emblems live in the command zone (CR 114.1), with your commander.
+    val myEmblems = state.emblems.filter { it.ownerId == me?.id }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
     ) {
-        item { ZoneHeader("Command zone", state.commandZone.size) }
+        item { ZoneHeader("Command zone", state.commandZone.size + myEmblems.size) }
         if (state.commandZone.isEmpty()) {
             item { ZoneEmpty("Your commander is out. Send it here from its menu when it dies or is exiled.") }
         }
@@ -131,6 +135,19 @@ fun ZonesTab(
                 }
             }
         }
+
+        items(myEmblems, key = { "emblem_" + it.id }) { e ->
+            Card(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Emblem: ${e.name}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                        ManaText(e.text, style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = { onRemoveEmblem(e) }) { Text("Remove") }
+                }
+            }
+        }
+        item { TextButton(onClick = onAddEmblem, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Add emblem") } }
 
         // Foretold, plotted, suspended: cast them from here when they're ready.
         if (later.isNotEmpty()) {

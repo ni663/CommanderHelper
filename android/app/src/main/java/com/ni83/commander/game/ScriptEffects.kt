@@ -157,10 +157,14 @@ object ScriptEffects {
 
     private enum class Players { YOU, EACH_OPPONENT, PICK, THAT, EACH, UNKNOWN }
 
-    private fun players(p: ScriptParams): Players {
+    /** The controller or owner of the card the trigger is about (or of this card): you, unless it's on their side. */
+    private val cardsPlayer = setOf("TriggeredCardController", "TriggeredCardOwner", "CardController", "CardOwner")
+
+    private fun players(p: ScriptParams, ctx: ScriptContext): Players {
         p["ValidTgts"]?.let { v -> return if (isPlayerExpr(v) || v == "Any") Players.PICK else Players.UNKNOWN }
         return when (val d = p["Defined"]) {
             null, "You" -> Players.YOU
+            in cardsPlayer -> if ((if (d.startsWith("Card")) ctx.source else ctx.subject ?: ctx.source)?.theirs == true) Players.THAT else Players.YOU
             "Player.Opponent", "Opponent", "OppNonTeam" -> Players.EACH_OPPONENT
             "Player" -> Players.EACH
             in thatPlayer -> Players.THAT
@@ -265,7 +269,9 @@ object ScriptEffects {
             "Shuffle" -> "Shuffle"
             "Dig" -> "Look at the top ${step.params["DigNum"] ?: "X"} cards of your library" + (step.params["ChangeNum"]?.let { ", take $it as the card says" } ?: "")
             "ChangeZone" -> {
-                val what = target ?: step.params["ChangeType"]?.let { "a " + ScriptWords.of(it) + " card" } ?: "it"
+                // A player target is someone else's choice ("unless target opponent pays 3 life"): the card is the one the trigger is about.
+                val card = if (step.params["ValidTgts"]?.let { isPlayerExpr(it) } == true) step.params["Defined"]?.takeIf { !it.startsWith("Triggered") }?.let { ScriptWords.of(it) } else target
+                val what = card ?: step.params["ChangeType"]?.let { "a " + ScriptWords.of(it) + " card" } ?: "it"
                 val from = step.params["Origin"]?.let { zoneWords[it] }
                 val to = step.params["Destination"]?.let { zoneWords[it] }
                 when (step.params["Destination"]) {
@@ -293,7 +299,17 @@ object ScriptEffects {
             return ScriptCount.compare(v, p["ConditionSVarCompare"] ?: "GE1", face, ctx)
         }
         p["ConditionPresent"]?.let { expr ->
-            val n = ScriptMatch.count(expr, ctx) ?: return null
+            // About one card ("ConditionDefined$ TriggeredCardLKICopy": the creature the trigger is about), or the whole board.
+            val one = when {
+                p["ConditionDefined"]?.startsWith("Triggered") == true -> ctx.subject ?: return null
+                p["ConditionDefined"] == "Self" -> ctx.source ?: return null
+                else -> null
+            }
+            val n = if (one != null) when (ScriptMatch.card(expr, one, ctx)) {
+                true -> 1
+                false -> 0
+                null -> return null
+            } else ScriptMatch.count(expr, ctx) ?: return null
             return ScriptCount.compare(n, p["ConditionCompare"] ?: "GE1", face, ctx)
         }
         p["Condition"]?.let { return ScriptTriggers.condition(it, ctx) }
@@ -310,6 +326,17 @@ object ScriptEffects {
     /** Everything [node] (and what follows it) does, as actions, choices, and by-hand steps. */
     fun plan(node: ScriptNode?, face: ScriptFace, ctx: ScriptContext, ability: String): ScriptPlan {
         if (node == null) return ScriptPlan()
+        // "If you're the monarch, ... instead": the branch the board takes, or both as choices when it can't tell.
+        if (node.type == "Branch") {
+            val yes = node.refs["TrueSubAbility"]?.firstOrNull()
+            val no = node.refs["FalseSubAbility"]?.firstOrNull()
+            val holds = node.params["BranchConditionSVar"]?.let { v -> ScriptCount.value(v, face, ctx) }?.let { n ->
+                ScriptCount.compare(n, node.params["BranchConditionSVarCompare"] ?: "GE1", face, ctx)
+            }
+            if (holds != null) return plan(if (holds) yes else no, face, ctx, ability)
+            val modes = listOfNotNull(yes, no).map { c -> EtbMode(words(c, face, ability), plan(c, face, ctx, ability).actions) }
+            return if (modes.isEmpty()) ScriptPlan() else ScriptPlan(modes = modes, pick = 1)
+        }
         if (node.type == "Charm") {
             val choices = node.refs["Choices"].orEmpty()
             val modes = choices.map { c ->
@@ -448,6 +475,7 @@ object ScriptEffects {
             enterTapped = p["Tapped"].equals("True", true),
             addTypes = types,
             addColors = colors,
+            transformed = p["Transformed"].equals("True", true),
         )
     }
 
@@ -535,11 +563,11 @@ object ScriptEffects {
         return when (step.type) {
             "GainLife" -> {
                 val n = amountX(p["LifeAmount"], face, ctx, x) ?: return byHand
-                if (players(p) == Players.YOU) done(EtbAction(EtbKind.GAIN_LIFE, amount = n)) else byHand
+                if (players(p, ctx) == Players.YOU) done(EtbAction(EtbKind.GAIN_LIFE, amount = n)) else byHand
             }
             "LoseLife" -> {
                 val n = amountX(p["LifeAmount"], face, ctx, x) ?: return byHand
-                when (players(p)) {
+                when (players(p, ctx)) {
                     Players.YOU -> done(EtbAction(EtbKind.LOSE_LIFE, amount = n))
                     Players.EACH_OPPONENT -> done(EtbAction(EtbKind.OPPONENTS_LOSE, amount = n))
                     Players.EACH -> done(EtbAction(EtbKind.OPPONENTS_LOSE, amount = n), EtbAction(EtbKind.LOSE_LIFE, amount = n))
@@ -613,13 +641,14 @@ object ScriptEffects {
                 done(EtbAction(EtbKind.COUNTERS, who, n, ScriptMatch.counterKind(type)))
             }
             "MultiplyCounter" -> {
-                val who = permanentWho(p, defaultSelf = true) ?: return byHand
+                // "Defined$ Valid Creature.YouCtrl": each of a group.
+                val who = p["Defined"]?.takeIf { it.startsWith("Valid ") }?.let { groupWho(it.removePrefix("Valid ")) ?: return byHand } ?: permanentWho(p, defaultSelf = true) ?: return byHand
                 val type = p["CounterType"] ?: return byHand
                 done(EtbAction(EtbKind.DOUBLE_COUNTERS, who, counterType = ScriptMatch.counterKind(type)))
             }
             "Token", "Investigate" -> {
                 // Another player's token is theirs to make; "you and target opponent each" makes yours and says theirs.
-                val owner = p["TokenOwner"] ?: "You"
+                val owner = (p["TokenOwner"] ?: "You").let { o -> if (o in cardsPlayer && players(ScriptParams(listOf("Defined" to o)), ctx) == Players.YOU) "You" else o }
                 val alsoYou = owner == "Player" || (owner != "You" && owner.contains("You"))
                 if (owner != "You" && !alsoYou) return byHand
                 val others = if (!alsoYou) emptyList() else listOf((if (owner == "Player") "Each other player" else ScriptCoverage.who(owner.replace("AndYou", "")).replaceFirstChar { it.uppercase() }) + " also creates it")
@@ -685,6 +714,14 @@ object ScriptEffects {
                     val filter = ScriptWords.of(p["ChangeType"] ?: p["ValidTgts"]).replace(Regex("""\s*you (own|control)"""), "")
                     val action = EtbAction(EtbKind.PUT_CARD, cardFilter = filter, fromZone = origin!!.lowercase(), enterTapped = p["Tapped"].equals("True", true), attacking = p["Attacking"] != null, addTypes = types, addColors = colors)
                     listOf(action) to listOfNotNull(p["WithCountersType"]?.let { "It comes in with a ${ScriptMatch.counterKind(it)} counter" })
+                } else if (dest == "Hand" && origin in setOf("Graveyard", "Library") && p["OriginAlternative"] == null &&
+                    (p["ChangeType"]?.let { "EACH" !in it && "&" !in it } ?: (p["ValidTgts"]?.let { "YouOwn" in it || "YouCtrl" in it } == true)) &&
+                    (p["Chooser"] ?: "You") == "You" && (p["ChangeNum"] ?: "1") == "1" && (p["TargetMax"] ?: "1") == "1"
+                ) {
+                    // One card into your hand: from your graveyard (Gravedigger) or your library (a tutor); "at random" you pick for it.
+                    val filter = ScriptWords.of(p["ChangeType"] ?: p["ValidTgts"]).replace(Regex("""\s*you (own|control)"""), "")
+                    listOf(EtbAction(EtbKind.PUT_CARD, cardFilter = filter, fromZone = origin!!.lowercase(), toZone = "hand")) to
+                        listOfNotNull(if (p["AtRandom"].equals("True", true)) "It's picked at random: pick the one that came up" else null)
                 } else byHand
             }
             // "Return it to its owner's hand at the beginning of the next end step" (The Scarab God, Grave Betrayal).
@@ -719,16 +756,16 @@ object ScriptEffects {
             "Proliferate" -> done(EtbAction(EtbKind.PROLIFERATE))
             "BecomeMonarch" -> done(EtbAction(EtbKind.MONARCH))
             "TakeInitiative" -> done(EtbAction(EtbKind.INITIATIVE))
-            "WinsGame" -> if (players(p) == Players.YOU) done(EtbAction(EtbKind.WIN_GAME)) else byHand
-            "LosesGame" -> if (players(p) == Players.YOU) done(EtbAction(EtbKind.LOSE_GAME)) else byHand
+            "WinsGame" -> if (players(p, ctx) == Players.YOU) done(EtbAction(EtbKind.WIN_GAME)) else byHand
+            "LosesGame" -> if (players(p, ctx) == Players.YOU) done(EtbAction(EtbKind.LOSE_GAME)) else byHand
             "SetLife" -> {
                 val n = amount(p["LifeAmount"], face, ctx) ?: return byHand
-                val whose = when (players(p)) { Players.YOU -> "you"; Players.EACH_OPPONENT -> "opponents"; Players.EACH -> "all"; else -> "one" }
+                val whose = when (players(p, ctx)) { Players.YOU -> "you"; Players.EACH_OPPONENT -> "opponents"; Players.EACH -> "all"; else -> "one" }
                 done(EtbAction(EtbKind.SET_LIFE, amount = n, whose = whose))
             }
             "Poison" -> {
                 val n = amount(p["Num"], face, ctx) ?: return byHand
-                val whose = when (players(p)) { Players.EACH_OPPONENT -> "opponents"; Players.YOU -> "you"; else -> "one" }
+                val whose = when (players(p, ctx)) { Players.EACH_OPPONENT -> "opponents"; Players.YOU -> "you"; else -> "one" }
                 done(EtbAction(EtbKind.PLAYER_COUNTER, amount = n, counterType = PlayerCounter.POISON.name, whose = whose))
             }
             "Amass" -> amount(p["Num"], face, ctx)?.let { done(EtbAction(EtbKind.AMASS, amount = it, counterType = (p["Type"] ?: "Zombie") + "s")) } ?: byHand

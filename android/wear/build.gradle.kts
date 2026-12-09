@@ -68,6 +68,8 @@ dependencies {
 
     // Phone link
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    // Play services brings in an old Fragment; the ActivityResult APIs need 1.3.0 or later (release lint stops the build otherwise).
+    implementation("androidx.fragment:fragment-ktx:1.9.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
 }

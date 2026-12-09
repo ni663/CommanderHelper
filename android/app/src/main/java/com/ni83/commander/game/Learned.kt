@@ -123,11 +123,33 @@ object Learned {
      */
     fun filterEngine(state: GameState, triggers: List<EtbTrigger>, what: String = "", events: List<ScriptEvent> = emptyList()): List<EtbTrigger> {
         // The card's script (Forge): the same ability as the engine's is one trigger, and it adds what neither the engine nor the AI came up with.
-        val all = ScriptTriggers.merge(state, events, triggers)
+        val merged = ScriptTriggers.merge(state, events, triggers)
+        // One line, one trigger: the card's script and the AI's reading of the same line don't both run
+        // (that did it twice). The script's wins when it does something; when it leaves it all to you, the AI's.
+        fun pair(a: EtbTrigger, b: EtbTrigger) = a.sourceId == b.sourceId && sameLine(a.text, b.text)
+        fun acts(t: EtbTrigger) = t.actions.isNotEmpty() || t.modes.isNotEmpty()
+        val scripted = merged.filter { it.fromScript }
+        val read = merged.filter { it.fromAi }
+        val all = if (scripted.isEmpty() || read.isEmpty()) merged else merged.filter { t ->
+            when {
+                t.fromAi -> scripted.none { s -> pair(s, t) && acts(s) }
+                t.fromScript -> acts(t) || read.none { a -> pair(a, t) && acts(a) }
+                else -> true
+            }
+        }
         val replaced = state.learned.filter { !it.off && it.kind == "trigger" && it.engine == DIFFER }
         val kept = if (replaced.isEmpty()) all else all.filter { t -> t.fromAi || t.fromScript || replaced.none { r -> r.card == t.source && t.text.startsWith(r.text) } }
         // The engine's own "if" clauses, checked on the board; then why it came up, for the trigger's "Why?".
         return kept.map { t -> IfClause.apply(state, t.copy(trace = listOfNotNull(what.ifBlank { null }?.let { "What happened: $it" }, reader(state, t)) + t.trace)) }
+    }
+
+    /** Two triggers' texts are the same printed line (names, reminder text, and notes under it aside). */
+    private fun sameLine(a: String, b: String): Boolean {
+        fun key(s: String) = s.substringBefore('\n').lowercase().replace(Regex("""\([^)]*\)"""), "").replace(Regex("""[^a-z]"""), "")
+        val x = key(a)
+        val y = key(b)
+        if (x.length < 8 || y.length < 8) return false
+        return x.startsWith(y.take(40)) || y.startsWith(x.take(40))
     }
 
     /** Who read the line a trigger came from, in words. */

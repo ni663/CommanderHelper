@@ -201,9 +201,31 @@ data class Resolution(
     val wipe: WipeSpec? = null,
     /** "Gideon becomes a 5/5 creature", "target land becomes a 4/4 Elemental". */
     val animate: AnimateSpec? = null,
+    /** "Exile target creature. Its controller gains life equal to its power." */
+    val removal: Removal? = null,
 ) {
-    val hasActions: Boolean get() = proliferate || copy || tokens.isNotEmpty() || mana.isNotEmpty() || emblems.isNotEmpty() || wipe != null || animate != null
+    val hasActions: Boolean get() = proliferate || copy || tokens.isNotEmpty() || mana.isNotEmpty() || emblems.isNotEmpty() || wipe != null || animate != null || removal != null
 }
+
+/**
+ * A spell that destroys, exiles, or bounces one target (Swords to Plowshares, Beast Within,
+ * Path to Exile), and what its controller gets for it: life equal to its power, toughness, or
+ * mana value (gained or lost), a token, or something else said in [also].
+ */
+data class Removal(
+    /** "destroy", "exile", or "hand" (returned to its owner's hand). */
+    val verb: String,
+    /** What it can hit: "creature", "nonland permanent", "artifact or enchantment". */
+    val what: String,
+    /** Its controller gains (+1) or loses (-1) life equal to [stat]; 0 for no life. */
+    val lifeSign: Int = 0,
+    /** "power", "toughness", or "mana value". */
+    val stat: String? = null,
+    /** The token its controller creates. */
+    val token: TokenSpec? = null,
+    /** Anything else its controller does ("may search their library for a basic land card"), in the card's words. */
+    val also: String? = null,
+)
 
 object Spells {
     fun isSpell(typeLine: String): Boolean {
@@ -211,10 +233,36 @@ object Spells {
         return ("instant" in t || "sorcery" in t) && "creature" !in t
     }
 
+    private val removalTarget = Regex("""^(?:(destroy|exile) target|return target) ([a-z ,-]+?)(?: to its owner's hand)?\.\s*(.*)$""", RegexOption.IGNORE_CASE)
+    private val controllerLife = Regex("""^its controller (gains|loses) life equal to its (power|toughness|mana value)\.?""", RegexOption.IGNORE_CASE)
+    private val controllerToken = Regex("""^its controller creates (.+?token)\.?""", RegexOption.IGNORE_CASE)
+
+    /** One target destroyed, exiled, or bounced, with what its controller gets: the text's first line only. */
+    fun removal(text: String?, sourceName: String): Removal? {
+        val line = text?.lineSequence()?.firstOrNull()?.trim() ?: return null
+        val m = removalTarget.find(line) ?: return null
+        val what = m.groupValues[2].trim()
+        if (what.contains(" or player") || what.contains("spell") || what.contains("card") || what.startsWith("player")) return null
+        val verb = if (m.groupValues[1].isBlank()) (if (line.contains("owner's hand", true)) "hand" else return null) else m.groupValues[1].lowercase()
+        val rest = m.groupValues[3].trim()
+        val life = controllerLife.find(rest)
+        val token = controllerToken.find(rest)?.let { Tokens.parse("Create " + it.groupValues[1] + ".", sourceName).firstOrNull() }
+        return Removal(
+            verb = verb,
+            what = what,
+            lifeSign = when (life?.groupValues?.get(1)?.lowercase()) { "gains" -> 1; "loses" -> -1; else -> 0 },
+            stat = life?.groupValues?.get(2)?.lowercase(),
+            token = token,
+            also = rest.takeIf { it.startsWith("Its controller", true) && life == null && token == null }?.removeSuffix("."),
+        )
+    }
+
     fun resolution(text: String?, sourceName: String): Resolution = Resolution(
         proliferate = text?.contains("proliferate", ignoreCase = true) == true,
         copy = Copies.isCopyText(text),
-        tokens = Tokens.parse(text, sourceName),
+        // The removed one's controller's token isn't yours to make here (the target screen does it).
+        tokens = Tokens.parse(text?.replace(Regex("""(?i)its controller creates [^.]*\."""), ""), sourceName),
+        removal = removal(text, sourceName),
         mana = ManaAbilities.ritual(text),
         emblems = Zones.emblemTexts(text),
         wipe = BoardWipe.fromText(text, sourceName),

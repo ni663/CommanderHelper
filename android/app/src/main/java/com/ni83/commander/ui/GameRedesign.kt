@@ -92,6 +92,7 @@ import androidx.compose.ui.zIndex
 import com.ni83.commander.game.Animate
 import com.ni83.commander.game.BoardEffects
 import com.ni83.commander.game.Choices
+import com.ni83.commander.game.ColorChanges
 import com.ni83.commander.game.Combat
 import com.ni83.commander.game.Copies
 import com.ni83.commander.game.CounterKinds
@@ -99,6 +100,7 @@ import com.ni83.commander.game.Counters
 import com.ni83.commander.game.Dynamic
 import com.ni83.commander.game.DynamicCount
 import com.ni83.commander.game.EffectSummary
+import com.ni83.commander.game.Etb
 import com.ni83.commander.game.Faces
 import com.ni83.commander.game.GameRules
 import com.ni83.commander.game.GameState
@@ -879,10 +881,15 @@ fun BattlefieldView(
     onAttack: () -> Unit = {},
     onCombatDamage: () -> Unit = {},
     onBlock: () -> Unit = {},
+    onTheirDeaths: () -> Unit = {},
 ) {
     var filter by rememberSaveable { mutableStateOf(BoardFilter.ALL.name) }
+    // Something of yours triggers when an opponent's creature dies (Blood Artist, Black Market): a button for it.
+    val watchesTheirs = remember(state.battlefield, state.learned) { runCatching { Etb.opponentsDied(state, listOf(Etb.theirCreature())).isNotEmpty() }.getOrDefault(false) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
     val stats = StaticEffects.compute(state)
+    // Colors now, after Painter's Servant and friends: back to their own when the card leaves.
+    val painted = remember(state) { ColorChanges.changes(state) }
     val names = state.battlefield.associate { it.id to it.name }
     val creatures = state.battlefield.filter { it.isCreature }
     val others = state.battlefield.filter { !it.isCreature }
@@ -912,6 +919,7 @@ fun BattlefieldView(
                     FilterPill("${f.label} $n", selected = filter == f.name) { filter = f.name }
                 }
                 Spacer(Modifier.weight(1f))
+                if (watchesTheirs) FilterPill("Theirs died", selected = false) { onTheirDeaths() }
                 if (creatures.isNotEmpty()) FilterPill("Pump", selected = false) { onPump(PumpRequest(creatures.map { it.id }, all = true)) }
                 Surface(onClick = onAdd, shape = CircleShape, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(44.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, contentDescription = "Add a card or token") }
@@ -941,6 +949,7 @@ fun BattlefieldView(
                 val p = row.first
                 BoardCard(
                     p = p,
+                    changed = painted[p.id],
                     count = row.count,
                     stats = stats[p.id],
                     effect = BoardEffects.summarize(p, state),
@@ -1010,6 +1019,7 @@ private fun ManaStrip(state: GameState, onOpen: () -> Unit, onEmpty: () -> Unit)
 @Composable
 private fun BoardCard(
     p: Permanent,
+    changed: ColorChanges.Changed?,
     count: Int,
     stats: Stats?,
     effect: EffectSummary,
@@ -1030,8 +1040,8 @@ private fun BoardCard(
     onCount: (key: String, label: String, value: Int) -> Unit,
     onCounter: (type: String, delta: Int) -> Unit = { _, _ -> },
 ) {
-    // Framed in its mana colors (gold-edged for a legend or commander), dimmer when tapped.
-    val frame = ManaFrame.of(p.colors, p.typeLine, p.manaCost)
+    // Framed in its colors now (gold-edged for a legend or commander), dimmer when tapped.
+    val frame = ManaFrame.of(p, changed?.colors)
     FramedCard(
         frame = frame,
         shape = CardShape,
@@ -1052,7 +1062,7 @@ private fun BoardCard(
             }
             Column(Modifier.weight(1f).alpha(if (p.tapped) 0.7f else 1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(boardName(p), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (count > 1) Text("×$count", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (p.isCommander) Tag("CMDR", strong = true)
                     if (p.isToken && count == 1) Tag("TOKEN")
@@ -1065,6 +1075,7 @@ private fun BoardCard(
                     }
                 }
                 val notes = listOfNotNull(
+                    colorChangeNote(changed),
                     if (p.tapped) "Tapped" else null,
                     attachedToName?.let { "On $it" },
                     Copies.label(p),
@@ -1324,7 +1335,7 @@ fun CardSheet(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (showArt) CardThumb(p.name, p.scryfallId, lookup = !p.isToken || p.copyOf != null || p.scryfallId != null, artFor = artFor, modifier = Modifier.size(76.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(p.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(boardName(p), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
                         p.typeLine.replace(" - ", " · ").ifBlank { "Token" } + if (p.isCommander) " · Commander" else "",
                         style = MaterialTheme.typography.labelMedium,
@@ -1345,7 +1356,9 @@ fun CardSheet(
             }
 
             // Where it stands right now.
+            val painted = remember(state, p) { ColorChanges.changes(state)[p.id] }
             val status = listOfNotNull(
+                colorChangeNote(painted),
                 if (p.tapped) "Tapped" else null,
                 if (p.attacking) "Attacking" else null,
                 Goad.describe(state, p),

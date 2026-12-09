@@ -286,6 +286,8 @@ data class DelayedReturn(
     val counters: Int = 0,
     val addTypes: List<String> = emptyList(),
     val addColors: List<String> = emptyList(),
+    /** It comes back with its other face up. */
+    val transformed: Boolean = false,
 )
 
 /** One change to a player's life total: how much, what it became, and when. */

@@ -89,6 +89,8 @@ data class EtbAction(
     val anyTarget: Boolean = false,
     /** COUNTERS on TARGET: only a creature you control with the least toughness (bolster). */
     val leastToughness: Boolean = false,
+    /** A card brought back comes back with its other face up ("return it ... transformed"). */
+    val transformed: Boolean = false,
 )
 
 data class EtbMode(val text: String, val actions: List<EtbAction>)
@@ -289,7 +291,11 @@ object Etb {
 
     private val entersWord = Regex("""\benters?\b""", RegexOption.IGNORE_CASE)
     private val chooseHeader = Regex("""choose (one|two|three|one or both|one or more|any number)(?: or more)?\s*[—-]+\s*$""", RegexOption.IGNORE_CASE)
-    private val extraTrigger = Regex("""(artifact or creature|creature or artifact|permanent|creature) entering the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time""", RegexOption.IGNORE_CASE)
+    // Old and current wording: "entering the battlefield causes" and "entering causes" (Panharmonicon, Yarok); "Permanents entering cause ... abilities" (Elesh Norn).
+    private val extraTrigger = Regex(
+        """(artifact or creature|creature or artifact|permanent|creature|land|artifact)s? entering(?: the battlefield)? causes? (?:a )?triggered abilit(?:y|ies) of (?:a )?permanents? you control to trigger(?:, that ability triggers)? an additional time""",
+        RegexOption.IGNORE_CASE,
+    )
 
     /** How many extra times enter triggers happen (Panharmonicon, Yarok, Elesh Norn-style). */
     fun extraTimes(state: GameState, entering: Permanent): Pair<Int, List<String>> {
@@ -302,6 +308,8 @@ object Etb {
                 val fits = when {
                     kind == "permanent" -> true
                     kind == "creature" -> entering.isCreature
+                    kind == "land" -> entering.typeLine.contains("Land", true)
+                    kind == "artifact" -> entering.typeLine.contains("Artifact", true)
                     else -> entering.isCreature || entering.typeLine.contains("Artifact", true)
                 }
                 if (fits) {
@@ -494,6 +502,8 @@ object Etb {
         // Amulet of Vigor: only what enters tapped.
         if (Regex("""\benters? tapped\b""").containsMatchIn(h) && !entering.tapped) return false
         if (h.contains("an opponent controls") || h.contains("opponents control") || h.contains("under an opponent")) return false
+        // Whose it is: "a creature you control" is never one on an opponent's side, "you don't control" never yours.
+        if (Regex("""\byou (?:don't|do not) control\b""").containsMatchIn(h)) { if (!entering.theirs) return false } else if (Regex("""\byou control\b""").containsMatchIn(h) && entering.theirs) return false
         if ((h.contains("another") || h.contains(" other ")) && entering.id == src.id) return false
         if (h.contains("nontoken") && entering.isToken) return false
         if (Regex("""\btokens?\b""").containsMatchIn(h) && !h.contains("nontoken") && !entering.isToken) return false
@@ -537,6 +547,18 @@ object Etb {
 
     private val putCard = Regex(
         """(?:put|return) (?:an?|one|up to one|target|up to one target)\s+([A-Za-z, -]+?) cards? (?:with [^.]*? )?from (your hand|your graveyard|a graveyard|your library|among them|the top [^.]*? of your library) (?:onto|to) the battlefield(?: under your control)?((?: tapped)?(?: and attacking)?)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** "return target creature card from your graveyard to your hand", "return a Zombie card at random from your graveyard to your hand". */
+    private val cardToHand = Regex(
+        """\b(?:return|put) (?:an?|one|up to one|target|up to one target)\s+([A-Za-z, -]+?) cards? (?:with [^.]*? )?(?:at random )?from your graveyard (?:in)?to your hand""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** "Search your library for a card, put it into your hand" (one card, not "onto the battlefield and the other into your hand"). */
+    private val searchToHand = Regex(
+        """search your library for (?:a|an|one|up to one)\s+(?:([A-Za-z, -]+?) )?cards?\b(?:(?!onto the battlefield)[^.])*?\bput (?:it|that card) into your hand""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -595,7 +617,7 @@ object Etb {
     }
 
     private val counterPut = Regex(
-        """put (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x) (\+1/\+1|-1/-1|[a-z]+) counters? on (each other attacking creature(?: you control)?|each attacking creature(?: you control)?|each of them|(?:up to one )?(?:another )?target attacking creature(?: you control)?(?: with lesser power)?|each other creature you control|each creature you control|each other creature|target creature(?: or vehicle)?(?: you control)?|another target creature(?: you control)?|up to one target creature(?: you control)?|that creature|it|this creature|[A-Z][^.,]*?)(?:\s+for each ([^.,]+))?(?=[.,]|\s+and\b|$)""",
+        """put (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x) (\+1/\+1|-1/-1|[a-z]+) counters? on (each other attacking creature(?: you control)?|each attacking creature(?: you control)?|each of them|(?:up to one )?(?:another )?target attacking creature(?: you control)?(?: with lesser power)?|each other creature you control|each creature you control|each other creature|target (?:nontoken )?creature(?: or vehicle)?(?: you control)?|another target creature(?: you control)?|up to one target (?:nontoken )?creature(?: you control)?|that creature|it|this creature|[A-Z][^.,]*?)(?:\s+for each ([^.,]+))?(?=[.,]|\s+and\b|$)""",
         RegexOption.IGNORE_CASE,
     )
     private val doubleCounters = Regex("""double the number of (\+1/\+1|[a-z]+) counters on (it|this creature|that creature|target creature(?: you control)?|each creature you control|[A-Z][^.,]*?)(?=[.,]|$)""", RegexOption.IGNORE_CASE)
@@ -626,6 +648,8 @@ object Etb {
     private val addMana = Regex("""\badd ((?:\{[WUBRGCS]\})+(?:,? or (?:\{[WUBRGCS]\})+)*|(?:one|two|three|four|five|\w+) mana (?:of any (?:one )?color|in any combination of colors))(?: for each ([^.]+))?""", RegexOption.IGNORE_CASE)
     private val damageOne = Regex("""deals? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x) damage to (any target|target player|target opponent|target player or planeswalker|target opponent or planeswalker|that player|(?:the )?defending player)""", RegexOption.IGNORE_CASE)
 
+    private val targetCreature = Regex("""\btarget (?:nontoken )?creature""")
+
     private fun whoOf(phrase: String, p: Permanent, ownTrigger: Boolean): EtbWho {
         val w = phrase.trim().lowercase()
         return when {
@@ -635,7 +659,7 @@ object Etb {
             w.contains("target attacking") -> EtbWho.TARGET_ATTACKING
             w.startsWith("each other creature") -> EtbWho.EACH_OTHER_YOURS
             w.startsWith("each creature") -> EtbWho.EACH_YOURS
-            w.contains("target creature") -> EtbWho.TARGET
+            targetCreature.containsMatchIn(w) -> EtbWho.TARGET
             w == "that creature" -> if (ownTrigger) EtbWho.SOURCE else EtbWho.ENTERING
             w == "it" -> if (ownTrigger) EtbWho.SOURCE else EtbWho.ENTERING
             w == "this creature" -> EtbWho.SOURCE
@@ -797,7 +821,9 @@ object Etb {
         val filter = if (target == null) null else if (kind != null && !words.contains("creature", true)) kind else Explore.subtypes(words)
         // "... becomes a Demon in addition to its other types. It gains ...": the same creature.
         val types = inAddition.find(before.substring(target?.range?.first ?: sentenceStart))?.groupValues?.get(1)?.trim()?.split(' ')?.filter { it.isNotBlank() }.orEmpty()
-        return EtbAction(EtbKind.GAIN_ABILITY, who, cardFilter = filter, granted = abilities, untilEndOfTurn = eot, addTypes = if (eot) emptyList() else types)
+        // "Put a counter on target creature. It gains ...": the creature already picked.
+        val same = pronounSubject && target != null && !sentence.contains("target", ignoreCase = true)
+        return EtbAction(EtbKind.GAIN_ABILITY, who, cardFilter = filter, granted = abilities, untilEndOfTurn = eot, addTypes = if (eot) emptyList() else types, sameTarget = same)
     }
 
     private fun parseActions(raw: String, p: Permanent, ownTrigger: Boolean): List<EtbAction> {
@@ -967,6 +993,7 @@ object Etb {
                 toZone = if (m.groupValues[2].equals("the battlefield", true)) "battlefield" else "hand",
                 later = nextEndStep.containsMatchIn(effect),
                 enterTapped = tail.contains("tapped", true),
+                transformed = tail.contains("transformed", true),
             )
         }
         // "Untap Grimgrin", "untap target land", "tap target creature an opponent controls", "untap all creatures you control".
@@ -978,6 +1005,11 @@ object Etb {
         // "Search your library for a basic land card, put it onto the battlefield tapped": pick it from the deck.
         if (out.none { it.kind == EtbKind.PUT_CARD }) searchOnto.find(effect)?.let { m ->
             out += EtbAction(EtbKind.PUT_CARD, cardFilter = m.groupValues[1].trim(), fromZone = "library", enterTapped = m.groupValues[2].contains("tapped", true))
+        }
+        // A card into your hand: back from your graveyard (Gravedigger, Lord of the Undead) or found in your library (tutors).
+        if (out.none { it.kind == EtbKind.PUT_CARD }) {
+            cardToHand.find(effect)?.let { m -> out += EtbAction(EtbKind.PUT_CARD, cardFilter = m.groupValues[1].trim(), fromZone = "graveyard", toZone = "hand") }
+                ?: searchToHand.find(effect)?.let { m -> out += EtbAction(EtbKind.PUT_CARD, cardFilter = m.groupValues[1].trim().ifBlank { null }, fromZone = "library", toZone = "hand") }
         }
         // "You may sacrifice another creature. If you do, ...": pick what you sacrifice, and sacrifice triggers come up.
         sacrificeYours.find(effect)?.let { m ->
@@ -1081,10 +1113,11 @@ object Etb {
             EtbKind.DISCOVER ->
                 if (a.cascade) "Cascade: the first nonland card with mana value ${a.amount} or less, cast free (the rest go on the bottom)..."
                 else "Discover ${amountText(a)}: the first nonland card with mana value that or less, cast free or put in your hand..."
-            EtbKind.PUT_CARD -> "Put ${a.cardFilter ?: "a"} card from your ${a.fromZone ?: "hand"} onto the battlefield" +
+            EtbKind.PUT_CARD -> if (a.toZone == "hand") "Put ${a.cardFilter ?: "a"} card from your ${a.fromZone ?: "graveyard"} into your hand..."
+            else "Put ${a.cardFilter ?: "a"} card from your ${a.fromZone ?: "hand"} onto the battlefield" +
                 (if (a.attacking) " tapped and attacking" else if (a.enterTapped) " tapped" else "") + "..."
             EtbKind.RETURN_CARD -> "Return ${on(a.who)} to " +
-                (if (a.toZone == "battlefield") "the battlefield" + (if (a.enterTapped) " tapped" else "") else "your hand") +
+                (if (a.toZone == "battlefield") "the battlefield" + (if (a.enterTapped) " tapped" else "") + (if (a.transformed) " and transformed" else "") else "your hand") +
                 (if (a.amount > 0) " with a ${if (a.counterType == Counters.MINUS) "-1/-1" else "+1/+1"} counter" else "") +
                 (if (a.addTypes.isNotEmpty() || a.addColors.isNotEmpty()) ", a ${TypeChanges.describe(a.addTypes, a.addColors)} in addition" else "") +
                 (if (a.later) " at the beginning of the next end step" else "")
@@ -1381,7 +1414,50 @@ object Etb {
         val dies = listOf("ChangesZone", "ChangesZoneAll").map {
             ScriptEvent(it, typed, origin = "Battlefield", destination = "Graveyard", namedDestination = died.isCreature, anyDestination = false)
         }
-        return Learned.filterEngine(state, diesTriggers(board, typed.single(), count), "${died.name} died", dies)
+        return Learned.filterEngine(state, diesTriggers(board, typed.single(), count), "${died.name} died", dies).map { lastKnown(it, typed.single(), board) }
+    }
+
+    /**
+     * An opponent's creature, for their deaths: the app doesn't keep opponents' boards, so it's
+     * what you know about it (its power for "if it had greater power", whether it was a token).
+     */
+    fun theirCreature(name: String = "An opponent's creature", power: Int = 1, toughness: Int = 1, token: Boolean = false): Permanent =
+        Permanent(
+            name = name,
+            typeLine = if (token) "Token Creature" else "Creature",
+            basePower = power.toString(),
+            baseToughness = toughness.toString(),
+            isCreature = true,
+            isToken = token,
+            theirs = true,
+        )
+
+    /**
+     * Your triggers for opponents' creatures that died ([dead], from [theirCreature]): Blood Artist,
+     * Black Market, "whenever a creature an opponent controls dies". The same ability for several
+     * of them is one trigger that many times.
+     */
+    fun opponentsDied(state: GameState, dead: List<Permanent>): List<EtbTrigger> =
+        dead.flatMap { deathTriggers(state, it) }
+            .groupBy { (it.sourceId ?: it.source) + "|" + it.text.substringBefore('\n') }
+            .values.map { same -> same.first().copy(times = same.sumOf { it.times }, subjectId = if (same.size == 1) same.first().subjectId else null) }
+
+    /**
+     * Its own trigger counting itself ("X, where X is Elenda's power", "its power"): counted now, as it
+     * last existed on the battlefield (CR 608.2h), since it won't be there when the trigger resolves.
+     * Anything else ("for each creature you control") is still counted when it resolves.
+     */
+    private fun lastKnown(t: EtbTrigger, gone: Permanent, board: GameState): EtbTrigger {
+        if (t.sourceId != gone.id) return t
+        val names = listOf(gone.name, gone.name.substringBefore(',')).filter { it.length > 2 }.map { Regex.escape(it.lowercase()) }
+        val itself = Regex("""\b(?:its|it had|this creature's|this permanent's|${names.joinToString("|")})\b""")
+        fun fix(a: EtbAction): EtbAction {
+            val f = a.forEach ?: return a
+            if (f == Dynamic.X_PAID || !itself.containsMatchIn(f.lowercase())) return a
+            val c = Dynamic.count(f, gone, board)
+            return if (c.manual) a else a.copy(amount = c.value * a.amount.coerceAtLeast(1), forEach = null)
+        }
+        return t.copy(actions = t.actions.map(::fix), modes = t.modes.map { m -> m.copy(actions = m.actions.map(::fix)) })
     }
 
     private fun diesTriggers(state: GameState, died: Permanent, count: Int): List<EtbTrigger> {
@@ -1439,7 +1515,7 @@ object Etb {
         val leaves = listOf("ChangesZone", "ChangesZoneAll").map {
             ScriptEvent(it, typed, origin = "Battlefield", destination = where, namedDestination = !(where == "Graveyard" && left.isCreature), anyDestination = true)
         }
-        return Learned.filterEngine(state, leavesTriggers(board, typed.single(), toGraveyard), "${left.name} left the battlefield", leaves)
+        return Learned.filterEngine(state, leavesTriggers(board, typed.single(), toGraveyard), "${left.name} left the battlefield", leaves).map { lastKnown(it, typed.single(), board) }
     }
 
     private fun leavesTriggers(state: GameState, left: Permanent, toGraveyard: Boolean): List<EtbTrigger> {
@@ -1524,6 +1600,7 @@ object Etb {
             toZone = d.to,
             addTypes = d.addTypes,
             addColors = d.addColors,
+            transformed = d.transformed,
         )
         val trigger = EtbTrigger(source = d.source, sourceId = null, text = "", actions = listOf(action), subjectId = d.cardId)
         trigger.copy(text = "At the beginning of the next end step: " + label(action, trigger, Permanent(id = d.cardId, name = d.name)))

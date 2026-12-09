@@ -29,7 +29,7 @@ object ScriptCoverage {
         "PresentCompare", "PresentZone", "Produced", "RemoveAllAbilities", "ResolvedLimit", "RemoveCardTypes", "RemoveType", "ReplaceWith",
         "SVarCompare", "SacMessage", "SacValid", "ScryNum", "SetPower", "SetToughness", "SorcerySpeed", "Static", "StaticEffect", "Station",
         "SubAbility", "Support", "SurveilNum", "Tapped", "TokenAmount", "TokenAttacking", "TokenOwner",
-        "TokenScript", "TokenTapped", "TriggerZones", "Triggers", "Type", "UnlessCost", "UnlessPayer",
+        "TokenScript", "TokenTapped", "Transformed", "TriggerZones", "Triggers", "Type", "UnlessCost", "UnlessPayer",
         "ValidActivatingPlayer", "ValidAttacker", "ValidAttackers", "ValidBlocker", "ValidAttackersAmount", "ValidCard", "ValidCards", "ValidCounterType",
         "ValidCreature", "ValidExplored", "ValidPlayer", "ValidPlayers", "ValidSource", "ValidTarget", "ValidTgts", "ValidToken",
         "VarName", "VarValue", "WithCountersAmount", "WithCountersType",
