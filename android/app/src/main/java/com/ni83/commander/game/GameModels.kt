@@ -109,6 +109,10 @@ data class Permanent(
     /** "Until end of turn" pump. Cleared by End turn. */
     val tempPower: Int = 0,
     val tempToughness: Int = 0,
+    /** The part of [tempPower] and [tempToughness], and of [keywordsTurn], that lasts until your next turn starts. */
+    val nextTurnPower: Int = 0,
+    val nextTurnToughness: Int = 0,
+    val keywordsNextTurn: Set<String> = emptySet(),
     /** When this is a copy (Clone, Metamorph, Cytoshape): the real card, so it leaves as itself. Null for tokens and non-copies. */
     val original: ZoneCard? = null,
     /** Name of what this is copying, for the battlefield row and the AI. */

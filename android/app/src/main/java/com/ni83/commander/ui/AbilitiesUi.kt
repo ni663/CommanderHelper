@@ -100,7 +100,7 @@ fun AbilitiesSection(
                 onClick = {
                     when {
                         k in p.keywordsAdded || k in p.keywordsTurn -> onChange("${p.name} loses $k (manual)") {
-                            it.copy(keywordsAdded = it.keywordsAdded - k, keywordsTurn = it.keywordsTurn - k)
+                            it.copy(keywordsAdded = it.keywordsAdded - k, keywordsTurn = it.keywordsTurn - k, keywordsNextTurn = it.keywordsNextTurn - k)
                         }
                         has -> onChange("${p.name} loses $k") { it.copy(keywordsRemoved = it.keywordsRemoved + k) }
                         removed -> onChange("${p.name} has $k again") { it.copy(keywordsRemoved = it.keywordsRemoved - k) }
@@ -110,7 +110,7 @@ fun AbilitiesSection(
                 },
                 label = {
                     Text(
-                        k + if (k in p.keywordsTurn) " (EOT)" else "",
+                        k + if (k in p.keywordsNextTurn) " (until your next turn)" else if (k in p.keywordsTurn) " (EOT)" else "",
                         textDecoration = if (removed) TextDecoration.LineThrough else null,
                     )
                 },

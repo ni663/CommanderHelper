@@ -1948,7 +1948,7 @@ fun GameScreen(
         val st = game.state.value ?: return@LaunchedEffect
         val tracking = appSettings.phaseOptions != null && st.isMyTurn && st.step != null
         val steps = when {
-            tracking -> listOfNotNull(st.step)
+            tracking -> listOf(st.step)
             st.isMyTurn -> listOf(Step.UPKEEP, Step.DRAW, Step.MAIN1)
             else -> listOf(Step.UPKEEP)
         }
@@ -1961,7 +1961,7 @@ fun GameScreen(
         if (Step.END in steps && st.delayed.isNotEmpty()) game.update(null) { it.copy(delayed = emptyList()) }
         if (triggers.any { it.canApply }) {
             val title = when {
-                tracking -> st.step?.label ?: "This step"
+                tracking -> st.step.label
                 st.isMyTurn -> "Start of your turn"
                 else -> "${st.activePlayer?.name ?: "Their"}'s upkeep"
             }

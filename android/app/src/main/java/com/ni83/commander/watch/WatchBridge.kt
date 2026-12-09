@@ -257,14 +257,14 @@ class WatchBridge(private val context: Context, private val container: AppContai
 
         val tracking = phaseOptions != null && state.isMyTurn && state.step != null
         val reminders = when {
-            tracking -> Phases.remindersFor(state, state.step!!)
+            tracking -> Phases.remindersFor(state, state.step)
             else -> TriggerScanner.beginningOfTurn(state)
         }
         if (tracking) lastStepKey = "$ordinal:${state.step}"
         if (state.isMyTurn || reminders.isNotEmpty()) {
             val title = when {
                 !state.isMyTurn -> "${state.activePlayer?.name ?: "Next"}'s turn"
-                tracking -> "Your turn: ${state.step!!.label}"
+                tracking -> "Your turn: ${state.step.label}"
                 else -> "Your turn"
             }
             scope.launch {

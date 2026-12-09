@@ -157,7 +157,7 @@ private fun AppNav(container: AppContainer) {
         val s = container.settings.settings.value
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val online = connectivity?.activeNetwork != null
-        val allowed = online && (!s.referenceWifiOnly || connectivity?.isActiveNetworkMetered == false)
+        val allowed = online && (!s.referenceWifiOnly || !connectivity.isActiveNetworkMetered)
         if (!allowed) return@LaunchedEffect
         val every = s.referenceCheckDays.coerceAtLeast(1) * 24L * 60 * 60 * 1000
         val now = System.currentTimeMillis()

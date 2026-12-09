@@ -48,6 +48,8 @@ data class AbilityPart(
     /** For CHOOSE_KEYWORD: the options ("Indestructible", "Protection from white", ...). */
     val choices: List<String> = emptyList(),
     val etb: EtbAction? = null,
+    /** PUMP, KEYWORDS, CHOOSE_KEYWORD: until your next turn instead of until end of turn. */
+    val untilNextTurn: Boolean = false,
 )
 
 data class ActivatedAbility(
@@ -411,8 +413,8 @@ object Activated {
             val plan = ScriptEffects.plan(node, face, ScriptContext(st, source), desc)
             val parts = plan.actions.map { e ->
                 when {
-                    e.kind == EtbKind.PUMP && (e.who == EtbWho.SOURCE || e.who == EtbWho.TARGET) -> AbilityPart(PartKind.PUMP, e.who, e.amount, e.toughness)
-                    e.kind == EtbKind.KEYWORDS && !e.shared && (e.who == EtbWho.SOURCE || e.who == EtbWho.TARGET) -> AbilityPart(PartKind.KEYWORDS, e.who, keywords = e.keywords)
+                    e.kind == EtbKind.PUMP && (e.who == EtbWho.SOURCE || e.who == EtbWho.TARGET) -> AbilityPart(PartKind.PUMP, e.who, e.amount, e.toughness, untilNextTurn = e.untilNextTurn)
+                    e.kind == EtbKind.KEYWORDS && !e.shared && (e.who == EtbWho.SOURCE || e.who == EtbWho.TARGET) -> AbilityPart(PartKind.KEYWORDS, e.who, keywords = e.keywords, untilNextTurn = e.untilNextTurn)
                     else -> AbilityPart(PartKind.ETB, e.who, etb = e)
                 }
             }
@@ -499,11 +501,11 @@ object Activated {
     }
 
     private val pump = Regex(
-        """(it|this creature|target creature(?: you control)?|another target creature(?: you control)?|[A-Z][^,.]*?) gets ([+-]\d+)/([+-]\d+) until end of turn""",
+        """(it|this creature|target creature(?: you control)?|another target creature(?: you control)?|[A-Z][^,.]*?) gets ([+-]\d+)/([+-]\d+)(?: and gains? [a-z ,]+?)? (until end of turn|until your next turn)""",
         RegexOption.IGNORE_CASE,
     )
     private val gains = Regex(
-        """(it|this creature|target creature(?: you control)?|another target creature(?: you control)?|equipped creature|[A-Z][^,.]*?) gains? (.+?) until end of turn""",
+        """(it|this creature|target creature(?: you control)?|another target creature(?: you control)?|equipped creature|[A-Z][^,.]*?) gains? (.+?) (until end of turn|until your next turn)""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -521,22 +523,23 @@ object Activated {
         val parts = mutableListOf<AbilityPart>()
         pump.findAll(effect).forEach { m ->
             val who = whoOf(m.groupValues[1], p) ?: return@forEach
-            parts += AbilityPart(PartKind.PUMP, who, m.groupValues[2].toInt(), m.groupValues[3].toInt())
+            parts += AbilityPart(PartKind.PUMP, who, m.groupValues[2].toInt(), m.groupValues[3].toInt(), untilNextTurn = m.groupValues[4].endsWith("next turn", true))
         }
         gains.findAll(effect).forEach { m ->
             val who = whoOf(m.groupValues[1], p) ?: return@forEach
             val phrase = m.groupValues[2].trim()
+            val nextTurn = m.groupValues[3].endsWith("next turn", true)
             val choiceOf = Regex("""^your choice of (.+)$""", RegexOption.IGNORE_CASE).find(phrase)?.groupValues?.get(1)
             when {
                 choiceOf != null -> {
                     val options = choiceOf.split(Regex(""",\s*(?:or\s+)?|\s+or\s+""")).map { it.trim() }.filter { it.isNotEmpty() }
                         .flatMap { expandProtection(it) }
-                    parts += AbilityPart(PartKind.CHOOSE_KEYWORD, who, choices = options)
+                    parts += AbilityPart(PartKind.CHOOSE_KEYWORD, who, choices = options, untilNextTurn = nextTurn)
                 }
-                phrase.contains("of your choice", true) -> parts += AbilityPart(PartKind.CHOOSE_KEYWORD, who, choices = expandProtection(phrase))
+                phrase.contains("of your choice", true) -> parts += AbilityPart(PartKind.CHOOSE_KEYWORD, who, choices = expandProtection(phrase), untilNextTurn = nextTurn)
                 else -> {
                     val kws = Keywords.list(phrase).ifEmpty { listOfNotNull(Keywords.match(phrase)) }
-                    if (kws.isNotEmpty()) parts += AbilityPart(PartKind.KEYWORDS, who, keywords = kws)
+                    if (kws.isNotEmpty()) parts += AbilityPart(PartKind.KEYWORDS, who, keywords = kws, untilNextTurn = nextTurn)
                 }
             }
         }
@@ -626,9 +629,9 @@ object Activated {
                 else -> sourceId
             }
             when (part.kind) {
-                PartKind.PUMP -> change(target) { it.copy(tempPower = it.tempPower + part.power, tempToughness = it.tempToughness + part.toughness) }
-                PartKind.KEYWORDS -> change(target) { it.copy(keywordsTurn = it.keywordsTurn + part.keywords) }
-                PartKind.CHOOSE_KEYWORD -> act.choice?.let { c -> change(target) { it.copy(keywordsTurn = it.keywordsTurn + c) } }
+                PartKind.PUMP -> change(target) { Lasting.pump(it, part.power, part.toughness, part.untilNextTurn) }
+                PartKind.KEYWORDS -> change(target) { Lasting.keywords(it, part.keywords, part.untilNextTurn) }
+                PartKind.CHOOSE_KEYWORD -> act.choice?.let { c -> change(target) { Lasting.keywords(it, listOf(c), part.untilNextTurn) } }
                 // Reconfigure: attached, it isn't a creature (CR 702.151b).
                 PartKind.ATTACH -> change(sourceId) { it.copy(attachedTo = act.targetId, isCreature = if (a.reconfigure) false else it.isCreature) }
                 PartKind.UNATTACH -> change(sourceId) { it.copy(attachedTo = null, isCreature = it.isCreature || it.typeLine.contains("Creature", ignoreCase = true)) }

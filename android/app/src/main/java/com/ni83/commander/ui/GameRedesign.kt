@@ -11,6 +11,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -838,7 +839,7 @@ private fun groupKey(p: Permanent): String? =
     if (!p.isToken || p.attachedTo != null) null
     // Same name isn't enough: Wurmcoil's deathtouch and lifelink Wurms, attacking or sick ones, stay apart.
     else listOf(
-        p.name, p.tapped, p.counters, p.tempPower, p.tempToughness, p.keywordsAdded, p.keywordsTurn, p.keywordsRemoved, p.copyOf, p.typeLine,
+        p.name, p.tapped, p.counters, p.tempPower, p.tempToughness, p.nextTurnPower, p.nextTurnToughness, p.keywordsAdded, p.keywordsTurn, p.keywordsNextTurn, p.keywordsRemoved, p.copyOf, p.typeLine,
         p.oracleText, p.basePower, p.baseToughness, p.colors, p.attacking, p.sick, p.atEndStep, p.animated, p.goadedBy, p.gained, p.gainedTurn, p.addedTypes,
     ).joinToString("|")
 
@@ -913,14 +914,21 @@ fun BattlefieldView(
             item(key = "mana") { ManaStrip(state, onManaOpen, onManaEmpty) }
         }
         item(key = "filters") {
+            // The pills scroll sideways when they don't fit, so + (add or search a card) always stays on screen.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                BoardFilter.entries.forEach { f ->
-                    val n = when (f) { BoardFilter.ALL -> state.battlefield.size; BoardFilter.CREATURES -> creatures.size; BoardFilter.OTHER -> others.size }
-                    FilterPill("${f.label} $n", selected = filter == f.name) { filter = f.name }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                ) {
+                    BoardFilter.entries.forEach { f ->
+                        val n = when (f) { BoardFilter.ALL -> state.battlefield.size; BoardFilter.CREATURES -> creatures.size; BoardFilter.OTHER -> others.size }
+                        FilterPill("${f.label} $n", selected = filter == f.name) { filter = f.name }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    if (watchesTheirs) FilterPill("Theirs died", selected = false) { onTheirDeaths() }
+                    if (creatures.isNotEmpty()) FilterPill("Pump", selected = false) { onPump(PumpRequest(creatures.map { it.id }, all = true)) }
                 }
-                Spacer(Modifier.weight(1f))
-                if (watchesTheirs) FilterPill("Theirs died", selected = false) { onTheirDeaths() }
-                if (creatures.isNotEmpty()) FilterPill("Pump", selected = false) { onPump(PumpRequest(creatures.map { it.id }, all = true)) }
                 Surface(onClick = onAdd, shape = CircleShape, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(44.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, contentDescription = "Add a card or token") }
                 }
@@ -991,7 +999,7 @@ private fun FilterPill(text: String, selected: Boolean, onClick: () -> Unit) {
         contentColor = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
         border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+        Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
     }
 }
 
@@ -1088,7 +1096,8 @@ private fun BoardCard(
                     Goad.describe(state, p),
                     if (p.isCreature && p.sick && !p.attacking && stats?.keywords.orEmpty().none { it.startsWith("Haste", true) }) "Summoning sick" else null,
                     Choices.kind(p)?.let { k -> if (p.chosen.isNullOrBlank()) "Choose a ${k.label}" else "Chosen: ${p.chosen}" },
-                    if (p.tempPower != 0 || p.tempToughness != 0) "Until end of turn ${signed(p.tempPower)}/${signed(p.tempToughness)}" else null,
+                    if (p.tempPower != p.nextTurnPower || p.tempToughness != p.nextTurnToughness) "Until end of turn ${signed(p.tempPower - p.nextTurnPower)}/${signed(p.tempToughness - p.nextTurnToughness)}" else null,
+                    if (p.nextTurnPower != 0 || p.nextTurnToughness != 0) "Until your next turn ${signed(p.nextTurnPower)}/${signed(p.nextTurnToughness)}" else null,
                 )
                 if (notes.isNotEmpty()) Text(notes.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 2)
                 if (BoardEffects.showsEffect(p)) {

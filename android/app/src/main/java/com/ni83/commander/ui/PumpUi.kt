@@ -83,7 +83,7 @@ fun PumpDialog(
         val takeOff = allHave && ids.any { given(it, k) }
         when {
             takeOff -> update("$who loses $k") { st ->
-                st.copy(battlefield = st.battlefield.map { if (it.id in ids) it.copy(keywordsTurn = it.keywordsTurn - k, keywordsAdded = it.keywordsAdded - k) else it })
+                st.copy(battlefield = st.battlefield.map { if (it.id in ids) it.copy(keywordsTurn = it.keywordsTurn - k, keywordsNextTurn = it.keywordsNextTurn - k, keywordsAdded = it.keywordsAdded - k) else it })
             }
             allHave -> Unit
             lasting -> update("$who gains $k") { st ->
@@ -190,7 +190,7 @@ fun PumpDialog(
                     if (anyPumped) {
                         TextButton(onClick = {
                             update("$who: this turn's pump cleared") { st ->
-                                st.copy(battlefield = st.battlefield.map { if (it.id in ids) it.copy(tempPower = 0, tempToughness = 0) else it })
+                                st.copy(battlefield = st.battlefield.map { if (it.id in ids) it.copy(tempPower = 0, tempToughness = 0, nextTurnPower = 0, nextTurnToughness = 0) else it })
                             }
                         }) { Text("Clear this turn's pump") }
                     }

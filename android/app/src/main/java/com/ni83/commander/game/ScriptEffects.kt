@@ -618,6 +618,22 @@ object ScriptEffects {
                 val who = permanentWho(p, defaultSelf = true) ?: return byHand
                 done(EtbAction(EtbKind.COUNTERS, who, n, ScriptMatch.counterKind(type)))
             }
+            // Rad counters on players (Forge's Radiation): "each opponent gets two rad counters", "target player gets four".
+            "Radiation" -> {
+                val n = amountX(p["Num"], face, ctx, x) ?: return byHand
+                val whose = when {
+                    p["ValidTgts"] != null -> "one"
+                    else -> when (p["Defined"] ?: "You") {
+                        "You" -> "you"
+                        "Opponent", "Player.Opponent" -> "opponents"
+                        "Player" -> "all"
+                        in cardsPlayer -> if (players(p, ctx) == Players.YOU) "you" else "one"
+                        // "they get four rad counters": the player it dealt damage to, picked when it happens.
+                        else -> "one"
+                    }
+                }
+                done(EtbAction(EtbKind.PLAYER_COUNTER, amount = n, counterType = PlayerCounter.RAD.name, whose = whose))
+            }
             // "Untap Grimgrin" (no Defined: itself), "tap target creature", "untap target land you control".
             "Untap", "Tap" -> {
                 if (p["UntapUpTo"] != null || p["UntapType"] != null || p["Amount"] != null) return byHand
@@ -828,18 +844,19 @@ object ScriptEffects {
 
     /** "+2/+0 and flying until end of turn": a pump, keywords, or both. */
     private fun pump(p: ScriptParams, who: EtbWho, face: ScriptFace, ctx: ScriptContext): Pair<List<EtbAction>, List<String>>? {
-        if (p["Duration"] != null && p["Duration"] != "UntilEndOfTurn") return null
+        val nextTurn = p["Duration"] == "UntilYourNextTurn"
+        if (p["Duration"] != null && p["Duration"] != "UntilEndOfTurn" && !nextTurn) return null
         val att = p["NumAtt"]?.let { amount(it.removePrefix("+"), face, ctx) ?: return null } ?: 0
         val def = p["NumDef"]?.let { amount(it.removePrefix("+"), face, ctx) ?: return null } ?: 0
         // The keywords the app knows are given; the rest ("can't block", "doesn't untap") are yours, in words.
         val given = p["KW"]?.split('&')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
         val keywords = given.mapNotNull { Keywords.match(it) }
         val rest = given.filter { Keywords.match(it) == null }.map { k ->
-            "Until end of turn: " + k.removePrefix("HIDDEN ").replace("CARDNAME", "it").replace(':', ' ').trim().removeSuffix(".").replaceFirstChar { it.lowercase() }
+            (if (nextTurn) "Until your next turn: " else "Until end of turn: ") + k.removePrefix("HIDDEN ").replace("CARDNAME", "it").replace(':', ' ').trim().removeSuffix(".").replaceFirstChar { it.lowercase() }
         }
         val out = mutableListOf<EtbAction>()
-        if (att != 0 || def != 0) out += EtbAction(EtbKind.PUMP, who, att, toughness = def)
-        if (keywords.isNotEmpty()) out += EtbAction(EtbKind.KEYWORDS, who, keywords = keywords)
+        if (att != 0 || def != 0) out += EtbAction(EtbKind.PUMP, who, att, toughness = def, untilNextTurn = nextTurn)
+        if (keywords.isNotEmpty()) out += EtbAction(EtbKind.KEYWORDS, who, keywords = keywords, untilNextTurn = nextTurn)
         return if (out.isEmpty()) null else out to rest
     }
 }

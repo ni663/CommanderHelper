@@ -955,6 +955,14 @@ private fun Choice(
 @Suppress("SpellCheckingInspection")
 private object ReleaseNotes {
     val latest: List<Pair<String, List<String>>> = listOf(
+        "3.21.3" to listOf(
+            "Fixed: \"until your next turn\" pumps and keywords from planeswalkers and other effects (Elspeth, Storm Slayer's flying, Dihada's vigilance, lifelink, and indestructible) weren't applied. They're done for you and last through your opponents' turns, coming off when your next turn starts. The card's notes and Abilities tab show what lasts until your next turn",
+            "Pumps and keywords worded with the duration first (\"Until end of turn, up to one target creature gets +1/+1 and gains lifelink\") or as \"gets +2/+2 and gains trample until end of turn\" are read in full; before, only one half was done. \"Untap target creature. It gets +2/+2\" pumps the target, not the card",
+            "Targets with a word before \"creature\" (\"target artifact creature you control\", \"target Soldier creature\") get their pumps, keywords, and counters as buttons instead of a reminder",
+            "\"Creatures you control with flying get +1/+1\" and other pumps for only some of your creatures are yours to do; they were given to every creature",
+            "Fixed: with the Theirs died button showing, the + button (add or search for a card) could be pushed off the screen. The filter buttons now scroll sideways",
+            "Fixed: rad counters (\"each player gets two rad counters\", \"target player gets rad counters\", \"you may get a rad counter\") weren't added. They're added for you, asking which player for a target",
+        ),
         "3.21.2" to listOf(
             "Fixed: when a card's script left a line to you but the AI had read it, the AI's reading was dropped too. The one that does something now runs",
             "Fixed: \"If you would gain life while you have 5 or less life\" (Phial of Galadriel) and other replacements with a condition applied all the time. They apply only when it holds",

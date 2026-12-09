@@ -274,8 +274,11 @@ class AiClient(
             }
             stats[perm.id]?.keywords?.takeIf { it.isNotEmpty() }?.let { sb.append(" | abilities: ${it.joinToString(", ")}") }
             perm.attachedTo?.let { host -> state.battlefield.firstOrNull { it.id == host }?.let { sb.append(" | attached to ${it.name}") } }
-            if (perm.tempPower != 0 || perm.tempToughness != 0) {
-                sb.append(" | until end of turn ${signed(perm.tempPower)}/${signed(perm.tempToughness)}")
+            if (perm.tempPower != perm.nextTurnPower || perm.tempToughness != perm.nextTurnToughness) {
+                sb.append(" | until end of turn ${signed(perm.tempPower - perm.nextTurnPower)}/${signed(perm.tempToughness - perm.nextTurnToughness)}")
+            }
+            if (perm.nextTurnPower != 0 || perm.nextTurnToughness != 0) {
+                sb.append(" | until your next turn ${signed(perm.nextTurnPower)}/${signed(perm.nextTurnToughness)}")
             }
             sb.appendLine()
         }

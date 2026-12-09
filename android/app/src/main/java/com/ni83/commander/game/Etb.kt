@@ -83,6 +83,8 @@ data class EtbAction(
     val granted: List<String> = emptyList(),
     /** GAIN_ABILITY: "until end of turn" (otherwise for as long as it stays). */
     val untilEndOfTurn: Boolean = false,
+    /** PUMP and KEYWORDS: "until your next turn" instead of until end of turn. */
+    val untilNextTurn: Boolean = false,
     /** A target the same trigger already picked ("put a +1/+1 counter on target creature. It gains trample"): that one again, without asking. */
     val sameTarget: Boolean = false,
     /** DAMAGE_OPPONENT: "any target": a player you pick, or a creature or planeswalker (yours to do). */
@@ -629,7 +631,11 @@ object Etb {
     private val getEnergy = Regex("""\byou get ((?:\{E\})+)""")
     private val getTickets = Regex("""\byou get ((?:\{TK\})+)""")
     private val getCounters = Regex(
-        """\b(you|each opponent|each player|target player|target opponent|that player|(?:the )?defending player) gets? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) (poison|energy|experience|rad|ticket) counters?\b""",
+        """\b(you|they|each opponent|each player|target player|target opponent|that player|(?:the )?defending player) (?:may )?gets? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) (poison|energy|experience|rad|ticket) counters?\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val getCountersEqual = Regex(
+        """\b(you|they|each opponent|each player|target player|target opponent|that player|(?:the )?defending player) gets? a number of (poison|energy|experience|rad|ticket) counters equal to ([^.]+)""",
         RegexOption.IGNORE_CASE,
     )
     private val ringTempts = Regex("""\bthe ring tempts you\b""", RegexOption.IGNORE_CASE)
@@ -638,9 +644,15 @@ object Etb {
     private val opponentsLose = Regex("""each opponent loses (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x) life""", RegexOption.IGNORE_CASE)
     private val damageEachOpponent = Regex("""deals? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x) damage to each opponent""", RegexOption.IGNORE_CASE)
     private val pumpText = Regex(
-        """(other attacking creatures you control|attacking creatures you control|each other creature you control|other creatures you control|creatures you control|each creature you control|it|this creature|that creature|target creature(?: you control)?|[A-Z][^,.]*?) gets? ([+-]\d+)/([+-]\d+) until end of turn""",
+        """(other attacking creatures you control|attacking creatures you control|each other creature you control|other creatures you control|creatures you control|each creature you control|it|this creature|that creature|target creature(?: you control)?|[A-Z][^,.]*?) gets? ([+-]\d+)/([+-]\d+)(?: and gains? [a-z ,]+?)? (until end of turn|until your next turn)""",
         RegexOption.IGNORE_CASE,
     )
+    /** "Until your next turn, up to one target creature gets -3/-0": the duration first. */
+    private val durationFirst = Regex("""(^|[.;]\s+)until (end of turn|your next turn), ([^.;]+)""", RegexOption.IGNORE_CASE)
+
+    /** "Until end of turn, X gets +1/+1 and gains lifelink" read as "X gets +1/+1 and gains lifelink until end of turn". */
+    private fun durationLast(effect: String): String =
+        durationFirst.replace(effect) { m -> m.groupValues[1] + m.groupValues[3].replaceFirstChar { it.uppercase() } + " until " + m.groupValues[2] }
     private val targetLoses = Regex("""(?:target (?:player|opponent)|that player|(?:the )?defending player) loses (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x) life""", RegexOption.IGNORE_CASE)
     /** "You gain life equal to your devotion to white", "add an amount of {G} equal to your devotion to green". */
     private val gainEqual = Regex("""\byou (?:may )?gain life equal to ([^.]+)""", RegexOption.IGNORE_CASE)
@@ -648,7 +660,7 @@ object Etb {
     private val addMana = Regex("""\badd ((?:\{[WUBRGCS]\})+(?:,? or (?:\{[WUBRGCS]\})+)*|(?:one|two|three|four|five|\w+) mana (?:of any (?:one )?color|in any combination of colors))(?: for each ([^.]+))?""", RegexOption.IGNORE_CASE)
     private val damageOne = Regex("""deals? (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x) damage to (any target|target player|target opponent|target player or planeswalker|target opponent or planeswalker|that player|(?:the )?defending player)""", RegexOption.IGNORE_CASE)
 
-    private val targetCreature = Regex("""\btarget (?:nontoken )?creature""")
+    private val targetCreature = Regex("""\btarget (?:[a-z-]+ )?creature""", RegexOption.IGNORE_CASE)
 
     private fun whoOf(phrase: String, p: Permanent, ownTrigger: Boolean): EtbWho {
         val w = phrase.trim().lowercase()
@@ -679,9 +691,13 @@ object Etb {
 
     /** "creatures you control gain trample until end of turn", "target creature gains flying and haste until end of turn". */
     private val gains = Regex(
-        """\b(other creatures you control|attacking creatures you control|creatures you control|each creature you control|target attacking creature|up to one target creature|target creature(?: you control)?|this creature|it)\s+(?:gets? [+-]\w+/[+-]\w+ and\s+)?gains?\s+([a-z ,]+?)\s+until end of turn""",
+        """\b(other creatures you control|attacking creatures you control|creatures you control|each creature you control|those creatures|they|(?:up to one )?target (?:[a-z]+ )?creature(?: you control)?|this creature|it)\s+(?:gets? [+-]\w+/[+-]\w+ and\s+)?gains?\s+([a-z ,]+?)\s+until (end of turn|your next turn)""",
         RegexOption.IGNORE_CASE,
     )
+    private val pumpAndGain = Regex("""\bgets? [+-]\w+/[+-]\w+ and gains? ([a-z ,]+?) until (end of turn|your next turn)""", RegexOption.IGNORE_CASE)
+    private val ptChange = Regex("""[+-]\d+/[+-]\d+""")
+    private val manyOf = Regex("""^(?:each |other |attacking )*creatures?\b""")
+    private val someOnly = Regex("""\b(?:with|without|of the chosen|that are|that aren't|attacking that player)\b""")
     private val sharedIf = Regex("""^\s*if (?:a|another) creature you control has ([a-z ]+)""", RegexOption.IGNORE_CASE)
     private val sameIsTrue = Regex("""\bThe same is true for ([^.]+)""", RegexOption.IGNORE_CASE)
     private val earlierSubject = Regex("""\b(target|create|return|put|gain control|exile|that creature)\b""", RegexOption.IGNORE_CASE)
@@ -691,25 +707,37 @@ object Etb {
      * true for flying, ..." (Odric, Lunarch Marshal) each keyword is given only if one of yours
      * has it when it resolves: one reading for every card that shares keywords.
      */
-    private fun keywordGrant(effect: String, p: Permanent, ownTrigger: Boolean, earlier: List<EtbAction>): EtbAction? {
-        val m = gains.find(effect) ?: return null
+    private fun keywordGrant(printed: String, p: Permanent, ownTrigger: Boolean, earlier: List<EtbAction>): EtbAction? {
+        val effect = durationLast(printed)
+        val m = gains.find(effect) ?: return pumpAndGain.find(effect)?.let { pg ->
+            // "Baloth Woodcrasher gets +4/+4 and gains trample": the same one the pump is for.
+            val nextTurn = pg.groupValues[2].endsWith("next turn", true)
+            val pump = earlier.lastOrNull { it.kind == EtbKind.PUMP && it.untilNextTurn == nextTurn } ?: return null
+            val keywords = Keywords.list(pg.groupValues[1])
+            if (keywords.isEmpty() || pg.groupValues[1].contains("choice", true) || pg.groupValues[1].contains(" if ", true)) null
+            else EtbAction(EtbKind.KEYWORDS, pump.who, keywords = keywords.distinct(), untilNextTurn = nextTurn)
+        }
         val subject = m.groupValues[1].lowercase()
         val who = when {
+            // "Put a +1/+1 counter on each creature you control. Those creatures gain flying": the ones just named.
+            subject == "those creatures" || subject == "they" -> earlier.lastOrNull { it.who != EtbWho.NONE && it.kind in setOf(EtbKind.COUNTERS, EtbKind.PUMP, EtbKind.UNTAP, EtbKind.TAP) }?.who ?: return null
             subject.startsWith("other creatures") -> EtbWho.EACH_OTHER_YOURS
             subject.startsWith("attacking creatures") -> EtbWho.EACH_ATTACKING
             subject.startsWith("creatures") || subject.startsWith("each creature") -> EtbWho.EACH_YOURS
-            subject == "target attacking creature" -> EtbWho.TARGET_ATTACKING
+            subject.endsWith("target attacking creature") -> EtbWho.TARGET_ATTACKING
             subject.contains("target") -> EtbWho.TARGET
             // "It": this card, unless something else was named first (a token it made, a creature it took).
             earlier.any { it.kind == EtbKind.TOKENS || it.kind == EtbKind.PUT_CARD } || earlierSubject.containsMatchIn(effect.substring(0, m.range.first)) -> return null
             else -> whoOf(subject, p, ownTrigger).takeIf { it != EtbWho.NONE } ?: return null
         }
+        // "Gain protection from white if you control a Plains, from blue if ...": which ones depends; yours.
+        if (m.groupValues[2].contains(" if ", true)) return null
         val shared = sharedIf.find(effect.substring(m.range.last + 1))
         val keywords = if (shared == null) Keywords.list(m.groupValues[2]) else {
             Keywords.list(shared.groupValues[1]) + sameIsTrue.find(effect)?.let { Keywords.list(it.groupValues[1]) }.orEmpty()
         }
         if (keywords.isEmpty()) return null
-        return EtbAction(EtbKind.KEYWORDS, who, keywords = keywords.distinct(), shared = shared != null)
+        return EtbAction(EtbKind.KEYWORDS, who, keywords = keywords.distinct(), shared = shared != null, untilNextTurn = m.groupValues[3].endsWith("next turn", true))
     }
 
     /** "..., If you do, ...": the part before happens first, and the rest only after it (CR 608.2c). */
@@ -873,16 +901,24 @@ object Etb {
         val temporary = Regex("""(sacrifice|exile) (?:it|them|that token|those tokens) at the beginning of the next end step""", RegexOption.IGNORE_CASE)
             .find(effect)?.groupValues?.get(1)?.lowercase()
         val tappedAttacking = effect.contains("tapped and attacking", true)
-        pumpText.findAll(effect).forEach { m ->
+        val lasting = durationLast(effect)
+        pumpText.findAll(lasting).forEach { m ->
             val subject = m.groupValues[1].trim().lowercase()
+            val before = lasting.substring(0, m.range.first)
             val who = when {
+                // Another clause got caught in the subject ("creatures you control get +1/+1 and creatures your opponents control").
+                ptChange.containsMatchIn(subject) -> EtbWho.NONE
+                // "Creatures you control with flying", "of the chosen type": only some of them, left to you.
+                manyOf.containsMatchIn(subject) && someOnly.containsMatchIn(subject) -> EtbWho.NONE
                 subject.startsWith("other attacking") -> EtbWho.EACH_OTHER_ATTACKING
                 subject.startsWith("attacking creatures") -> EtbWho.EACH_ATTACKING
                 subject.startsWith("each other creature you control") || subject.startsWith("other creatures you control") -> EtbWho.EACH_OTHER_YOURS
                 subject.startsWith("creatures you control") || subject.startsWith("each creature you control") -> EtbWho.EACH_YOURS
+                // "Untap target creature. It gets +2/+2": the target.
+                subject == "it" && targetCreature.containsMatchIn(before) && !before.contains("the target of", true) -> EtbWho.TARGET
                 else -> whoOf(m.groupValues[1], p, ownTrigger)
             }
-            if (who != EtbWho.NONE) out += EtbAction(EtbKind.PUMP, who, m.groupValues[2].toInt(), toughness = m.groupValues[3].toInt())
+            if (who != EtbWho.NONE) out += EtbAction(EtbKind.PUMP, who, m.groupValues[2].toInt(), toughness = m.groupValues[3].toInt(), untilNextTurn = m.groupValues[4].endsWith("next turn", true))
         }
         if (!Copies.isCopyText(effect)) {
             // "a 0/1 Plant token for each land you control", "X 1/1 Goblins, where X is the number of Goblins you control",
@@ -921,6 +957,17 @@ object Etb {
                 }
             }
             number(m.groupValues[2])?.let { out += EtbAction(EtbKind.PLAYER_COUNTER, amount = it, counterType = kind.name, whose = who) }
+        }
+        // "each opponent gets a number of rad counters equal to its power": counted when it happens.
+        if (out.none { it.kind == EtbKind.PLAYER_COUNTER }) getCountersEqual.find(effect)?.let { m ->
+            val kind = PlayerCounters.byWord(m.groupValues[2]) ?: return@let
+            val who = when (m.groupValues[1].lowercase()) {
+                "you" -> "you"
+                "each opponent" -> "opponents"
+                "each player" -> "all"
+                else -> "one"
+            }
+            out += EtbAction(EtbKind.PLAYER_COUNTER, amount = 1, counterType = kind.name, whose = who, forEach = m.groupValues[3].trim())
         }
         if (Regex("""\byou win the game\b""", RegexOption.IGNORE_CASE).containsMatchIn(effect)) out += EtbAction(EtbKind.WIN_GAME)
         // Amass [type] N: counters on your Army, making a 0/0 one first if you have none.
@@ -1080,7 +1127,8 @@ object Etb {
             }
             EtbKind.PLAYER_COUNTER -> {
                 val kind = runCatching { PlayerCounter.valueOf(a.counterType) }.getOrNull()
-                val what = if (kind?.isCounter == false) "${kind.label} +${a.amount}" else "${a.amount} ${kind?.label?.lowercase() ?: a.counterType} counter" + if (a.amount == 1) "" else "s"
+                val what = if (kind?.isCounter == false) "${kind.label} +${amountText(a)}"
+                else "${amountText(a)} ${kind?.label?.lowercase() ?: a.counterType} counter" + if (a.amount == 1 && a.forEach == null) "" else "s"
                 when (a.whose) {
                     "you" -> if (kind?.isCounter == false) what else "You get $what"
                     "opponents" -> "Each opponent gets $what"
@@ -1096,8 +1144,8 @@ object Etb {
             EtbKind.TRANSFORM -> "Transform $src" + if (a.nth > 0) " (on the ${ordinals[a.nth - 1]} time this turn)" else ""
             EtbKind.EMBLEM -> "Get an emblem: \"${a.emblem}\""
             EtbKind.KEYWORDS -> on(a.who).replaceFirstChar { it.uppercase() } +
-                (if (a.who == EtbWho.SOURCE || a.who == EtbWho.ENTERING || a.who == EtbWho.TARGET || a.who == EtbWho.TARGET_ATTACKING) " gains " else " gain ") +
-                a.keywords.joinToString(", ").lowercase() + (if (a.shared) " (each one a creature of yours has)" else "") + " until end of turn"
+                (if (a.who == EtbWho.SOURCE || a.who == EtbWho.ENTERING || a.who == EtbWho.TARGET || a.who == EtbWho.TARGET_ATTACKING || on(a.who).startsWith("each ", true)) " gains " else " gain ") +
+                a.keywords.joinToString(", ").lowercase() + (if (a.shared) " (each one a creature of yours has)" else "") + " " + Lasting.until(a.untilNextTurn)
             EtbKind.SACRIFICE -> if (a.who == EtbWho.ENTERING) "Sacrifice ${entering.name}" else (if (a.many) "Sacrifice any number: " else "") + "Sacrifice ${a.cardFilter?.let { f -> if (f.startsWith("another ")) "another " + f.removePrefix("another ") else "a $f" } ?: "one"}"
             EtbKind.INCUBATE -> "Incubate ${a.amount}"
             EtbKind.SET_LIFE -> when (a.whose) {
@@ -1157,7 +1205,7 @@ object Etb {
             EtbKind.MANA -> "Add " + (if (a.manaChoices.isNotEmpty()) a.manaChoices.joinToString(" or ") { it.first } else manaLabel(a.mana)) +
                 (a.forEach?.let { " for each $it" } ?: "") + " to your pool"
             EtbKind.SACRIFICE_TEMPORARY -> "Sacrifice or exile them now"
-            EtbKind.PUMP -> "${on(a.who)} get${if (a.who == EtbWho.SOURCE || a.who == EtbWho.ENTERING || a.who == EtbWho.TARGET) "s" else ""} ${if (a.amount >= 0) "+" else ""}${a.amount}/${if (a.toughness >= 0) "+" else ""}${a.toughness} until end of turn"
+            EtbKind.PUMP -> "${on(a.who)} get${if (a.who == EtbWho.SOURCE || a.who == EtbWho.ENTERING || a.who == EtbWho.TARGET) "s" else ""} ${if (a.amount >= 0) "+" else ""}${a.amount}/${if (a.toughness >= 0) "+" else ""}${a.toughness} ${Lasting.until(a.untilNextTurn)}"
             EtbKind.RETURN_WITH_COUNTER -> "Return $src with a ${if (a.counterType == Counters.MINUS) "-1/-1" else "+1/+1"} counter"
             EtbKind.ANIMATE -> a.animate?.describe(
                 when (a.who) {
@@ -1333,6 +1381,7 @@ object Etb {
             EtbKind.PLAYER_COUNTER -> {
                 val kind = runCatching { PlayerCounter.valueOf(a.counterType) }.getOrNull() ?: return state
                 val who = pickedId ?: trigger.playerId
+                val n = counted(state, a, trigger)
                 state.copy(
                     players = state.players.map { pl ->
                         val hit = when (a.whose) {
@@ -1341,7 +1390,7 @@ object Etb {
                             "all" -> !pl.isDeadByRules
                             else -> pl.id == who
                         }
-                        if (hit) pl.withCounter(kind, pl.counter(kind) + a.amount) else pl
+                        if (hit) pl.withCounter(kind, pl.counter(kind) + n) else pl
                     },
                     playerCounters = if (kind == PlayerCounter.POISON || kind in state.playerCounters) state.playerCounters else state.playerCounters + kind,
                 )
@@ -1359,7 +1408,7 @@ object Etb {
                 })
             }
             EtbKind.PUMP -> targets().fold(state) { st, id ->
-                st.copy(battlefield = st.battlefield.map { if (it.id == id) it.copy(tempPower = it.tempPower + a.amount, tempToughness = it.tempToughness + a.toughness) else it })
+                st.copy(battlefield = st.battlefield.map { if (it.id == id) Lasting.pump(it, a.amount, a.toughness, a.untilNextTurn) else it })
             }
             EtbKind.HASTE -> state.copy(battlefield = state.battlefield.map { if (it.id == trigger.sourceId) it.copy(keywordsAdded = it.keywordsAdded + "Haste") else it })
             EtbKind.MONARCH -> state.copy(monarchId = me?.id ?: state.monarchId)
@@ -1385,7 +1434,7 @@ object Etb {
                 }
                 if (gain.isEmpty()) state else {
                     val ids = targets().toSet()
-                    state.copy(battlefield = state.battlefield.map { if (it.id in ids) it.copy(keywordsTurn = it.keywordsTurn + gain) else it })
+                    state.copy(battlefield = state.battlefield.map { if (it.id in ids) Lasting.keywords(it, gain, a.untilNextTurn) else it })
                 }
             }
         }
@@ -1689,6 +1738,7 @@ object Etb {
         if (t.actions.any { it.forEach != null }) return false
         // A target on someone else's side: was there one?
         if (t.checkTarget != null || unseenTarget(t.text) != null) return false
-        return !byHandWords.containsMatchIn(effect)
+        // "Each player gets two rad counters" is done for everyone, not left to you like "each player sacrifices".
+        return !byHandWords.containsMatchIn(effect.replace(getCounters, ""))
     }
 }

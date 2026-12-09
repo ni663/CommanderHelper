@@ -172,16 +172,6 @@ object GameRules {
         return state.copy(battlefield = battlefield, players = players)
     }
 
-    fun endTurn(state: GameState): GameState = Animate.endOfTurn(Copies.endOfTurn(state), myTurnStarts = false).let { s ->
-        s.copy(
-            turn = s.turn + 1,
-            battlefield = s.battlefield.map { it.copy(tempPower = 0, tempToughness = 0, keywordsTurn = emptySet(), gainedTurn = emptyList(), loyaltyUsed = false, damage = 0, attackedThisTurn = false) },
-            spellsCast = 0,
-            opponentSpells = 0,
-            resolvedThisTurn = emptyMap(),
-        )
-    }
-
     /**
      * Pass to the next living player. "Until end of turn" effects wear off, the round
      * advances when play wraps back to seat 0, and your permanents untap when your turn starts.
@@ -201,9 +191,17 @@ object GameRules {
         val wrapped = rel(next) <= rel(state.activeSeat)
         // Goad lasts until the next turn of the player who goaded it: theirs is starting.
         val nextId = state.players[next].id
-        var battlefield = Animate.endOfTurn(Copies.endOfTurn(state), myTurnStarts = state.players[next].isMe).battlefield.map {
+        // "Until your next turn" stays on until yours starts; "until end of turn" goes now.
+        val mine = state.players[next].isMe
+        var battlefield = Animate.endOfTurn(Copies.endOfTurn(state), myTurnStarts = mine).battlefield.map {
             it.copy(
-                tempPower = 0, tempToughness = 0, keywordsTurn = emptySet(), gainedTurn = emptyList(), loyaltyUsed = false,
+                tempPower = if (mine) 0 else it.nextTurnPower,
+                tempToughness = if (mine) 0 else it.nextTurnToughness,
+                keywordsTurn = if (mine) emptySet() else it.keywordsNextTurn,
+                nextTurnPower = if (mine) 0 else it.nextTurnPower,
+                nextTurnToughness = if (mine) 0 else it.nextTurnToughness,
+                keywordsNextTurn = if (mine) emptySet() else it.keywordsNextTurn,
+                gainedTurn = emptyList(), loyaltyUsed = false,
                 attacking = false, attackingId = null, damage = 0, attackedThisTurn = false, goadedBy = it.goadedBy - nextId,
             )
         }

@@ -89,7 +89,7 @@ object Dynamic {
                 val parsed = plusForm(rest) ?: return@let
                 val (plus, multiplier, clause) = parsed
                 out += when {
-                    toughnessPlus != null -> DynamicRule(clause, setsPower = true, setsToughness = true, powerPlus = plus, toughnessPlus = plus + toughnessPlus!!, powerPer = multiplier, toughnessPer = multiplier, text = sentence)
+                    toughnessPlus != null -> DynamicRule(clause, setsPower = true, setsToughness = true, powerPlus = plus, toughnessPlus = plus + toughnessPlus, powerPer = multiplier, toughnessPer = multiplier, text = sentence)
                     what.startsWith("power and") -> DynamicRule(clause, setsPower = true, setsToughness = true, powerPlus = plus, toughnessPlus = plus, powerPer = multiplier, toughnessPer = multiplier, text = sentence)
                     what.startsWith("power") -> DynamicRule(clause, setsPower = true, powerPlus = plus, powerPer = multiplier, text = sentence)
                     else -> DynamicRule(clause, setsToughness = true, toughnessPlus = plus, toughnessPer = multiplier, text = sentence)

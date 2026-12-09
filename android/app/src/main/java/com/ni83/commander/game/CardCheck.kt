@@ -426,7 +426,12 @@ object CardCheck {
     }
 
     /** What an action does, in a few words: a card into your hand is told apart from one onto the battlefield. */
-    private fun describe(a: EtbAction): String = if (a.kind == EtbKind.PUT_CARD && a.toZone == "hand") "puts a card into your hand" else describe(a.kind)
+    private fun describe(a: EtbAction): String = when {
+        a.kind == EtbKind.PUT_CARD && a.toZone == "hand" -> "puts a card into your hand"
+        a.kind == EtbKind.KEYWORDS && a.untilNextTurn -> "gives keywords until your next turn"
+        a.kind == EtbKind.PUMP && a.untilNextTurn -> "pump until your next turn"
+        else -> describe(a.kind)
+    }
 
     private fun describe(kind: EtbKind): String = when (kind) {
         EtbKind.COUNTERS -> "counters"
