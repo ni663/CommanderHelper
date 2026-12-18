@@ -12,11 +12,14 @@ object LegendRule {
     private val off = Regex("""legend rule["”]? (?:doesn't|does not) apply""", RegexOption.IGNORE_CASE)
     private val exactlyTwo = Regex("""exactly two permanents named (.+?)(?: on the battlefield)?, the""", RegexOption.IGNORE_CASE)
 
-    private fun isLegendary(p: Permanent): Boolean = legendary.containsMatchIn(p.typeLine)
+    private val notIfToken = Regex("""isn't legendary (?:if|as long as|while) it's a token""", RegexOption.IGNORE_CASE)
+
+    /** Legendary by its type line, except a token whose card says it "isn't legendary if it's a token" (Aeve, Progenitor Ooze's storm copies). */
+    fun isLegendary(p: Permanent): Boolean = legendary.containsMatchIn(p.typeLine) && !(p.isToken && notIfToken.containsMatchIn(p.oracleText.orEmpty()))
 
     /** Names you control more than one legendary permanent of, oldest first. */
     fun clashes(state: GameState): List<String> =
-        state.battlefield.filter(::isLegendary).groupBy { it.name }
+        state.battlefield.filter { isLegendary(it) }.groupBy { it.name }
             .filter { (name, group) -> group.size > 1 && exemptBy(state, name, group.size) == null }
             .keys.toList()
 

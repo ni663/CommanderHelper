@@ -166,10 +166,10 @@ fun AttackDialog(
     val stats = remember(state) { StaticEffects.compute(state) }
     // Colors now, after Painter's Servant and friends.
     val painted = remember(state) { ColorChanges.board(state) }
-    val creatures = state.battlefield.filter { it.isCreature }
-    val able = creatures.filter { Combat.whyNot(it, stats[it.id]) == null }
+    val creatures = state.battlefield.filter { it.isCreature && !it.theirs }
+    val able = creatures.filter { Combat.whyNot(it, stats[it.id], state) == null }
         .sortedWith(compareByDescending<Permanent> { it.isCommander }.thenBy { it.isToken }.thenByDescending { stats[it.id]?.power ?: it.power(0) })
-    val unable = creatures.mapNotNull { p -> Combat.whyNot(p, stats[p.id])?.let { p to it } }
+    val unable = creatures.mapNotNull { p -> Combat.whyNot(p, stats[p.id], state)?.let { p to it } }
     val opponents = GameRules.othersAfterMe(state).filter { !it.isMe && !it.isDeadByRules }
     val opponentIds = opponents.map { it.id }
     val colorOf = opponents.withIndex().associate { (i, o) -> o.id to laneColors[i % laneColors.size] }
@@ -458,6 +458,7 @@ private fun AttackerDamageRow(
         val most = rule.max ?: 20
         Text(
             when {
+                block.assigned != null -> "Its $power damage, split your way" + (if (tramples) ": what's left after each blocker has lethal damage goes to the player." else ".")
                 tramples && deathtouch -> "Its $power damage: 1 to each blocker in this order (deathtouch), the rest to the player."
                 tramples -> "Its $power damage: enough to kill each blocker in this order, the rest to the player (trample)."
                 deathtouch -> "Its $power damage: 1 to each blocker in this order (deathtouch), the rest on the last one."
@@ -466,19 +467,32 @@ private fun AttackerDamageRow(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // Split it yourself: how much each blocker gets.
+        FilterChip(
+            selected = block.assigned != null,
+            onClick = { onBlock(block.copy(assigned = if (block.assigned == null) Combat.lethalSplit(power, block.blockers, deathtouch, tramples) else null)) },
+            label = { Text("Assign damage myself") },
+        )
+        Combat.splitProblem(power, block, deathtouch, tramples)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+        // Blockers and your split move together.
+        fun moved(blockers: List<Combat.Blocker>, assigned: List<Int>?) = onBlock(block.copy(blockers = blockers, assigned = assigned))
         block.blockers.forEachIndexed { i, b ->
             BlockerRow(
                 index = i,
                 blocker = b,
                 result = fought?.blockers?.getOrNull(i),
                 canRemove = block.blockers.size > rule.min.coerceAtLeast(1),
+                assigned = block.assigned?.getOrNull(i),
+                onAssign = { n -> onBlock(block.copy(assigned = block.assigned?.mapIndexed { j, x -> if (j == i) n else x })) },
                 onChange = { nb -> onBlock(block.copy(blockers = block.blockers.mapIndexed { j, x -> if (j == i) nb else x })) },
-                onUp = if (i > 0) ({ onBlock(block.copy(blockers = block.blockers.toMutableList().apply { add(i - 1, removeAt(i)) })) }) else null,
-                onRemove = { onBlock(block.copy(blockers = block.blockers.filterIndexed { j, _ -> j != i })) },
+                onUp = if (i > 0) ({
+                    moved(block.blockers.toMutableList().apply { add(i - 1, removeAt(i)) }, block.assigned?.toMutableList()?.apply { add(i - 1, removeAt(i)) })
+                }) else null,
+                onRemove = { moved(block.blockers.filterIndexed { j, _ -> j != i }, block.assigned?.filterIndexed { j, _ -> j != i }) },
             )
         }
         if (block.blockers.size < most) {
-            TextButton(onClick = { onBlock(block.copy(blockers = block.blockers + Combat.Blocker())) }) { Text("+ Another blocker") }
+            TextButton(onClick = { moved(block.blockers + Combat.Blocker(), block.assigned?.plus(0)) }) { Text("+ Another blocker") }
         }
         // Your attacker: what the blockers deal it, and whether it survives.
         val f = fought ?: return@Column
@@ -508,6 +522,8 @@ private fun BlockerRow(
     blocker: Combat.Blocker,
     result: Combat.BlockerResult?,
     canRemove: Boolean,
+    assigned: Int?,
+    onAssign: (Int) -> Unit,
     onChange: (Combat.Blocker) -> Unit,
     onUp: (() -> Unit)?,
     onRemove: () -> Unit,
@@ -527,6 +543,8 @@ private fun BlockerRow(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Stepper("Power", blocker.power, { onChange(blocker.copy(power = it.coerceIn(0, 99))) }, min = 0)
                 Stepper("Toughness", blocker.toughness, { onChange(blocker.copy(toughness = it.coerceIn(1, 99))) }, min = 1)
+                // Your split: the damage your attacker gives this one.
+                if (assigned != null) Stepper("Damage to it", assigned, { onAssign(it.coerceIn(0, 99)) }, min = 0)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 FilterChip(selected = blocker.deathtouch, onClick = { onChange(blocker.copy(deathtouch = !blocker.deathtouch)) }, label = { Text("Deathtouch") })
@@ -565,7 +583,7 @@ fun BlockDialog(
     val stats = remember(state) { StaticEffects.compute(state) }
     val opponents = GameRules.othersAfterMe(state).filter { !it.isMe && !it.isDeadByRules }
     val names = state.players.associate { it.id to it.name }
-    val mine = state.battlefield.filter { it.isCreature }
+    val mine = state.battlefield.filter { it.isCreature && !it.theirs }
     // Whoever's turn it is attacks, when that's an opponent.
     val attacking = state.players.getOrNull(state.activeSeat)?.takeIf { !it.isMe }?.id ?: opponents.firstOrNull()?.id
     var incoming by remember { mutableStateOf(listOf<Combat.Incoming>()) }
@@ -707,7 +725,7 @@ fun BlockDialog(
                                     val s = stats[b.id]
                                     val order = picked.indexOf(b.id)
                                     val elsewhere = order < 0 && blocks.any { (id, ids) -> id != a.id && b.id in ids }
-                                    val tagText = Combat.tags(b, s).filter { it in setOf("DT", "LL", "IND", "FS", "DS") }.joinToString(" ")
+                                    val tagText = Combat.tags(b, s).filter { it in setOf("DT", "LL", "IND", "FS", "DS", "RCH", "DEF") }.joinToString(" ")
                                     FilterChip(
                                         selected = order >= 0,
                                         onClick = { toggleBlock(a.id, b.id) },

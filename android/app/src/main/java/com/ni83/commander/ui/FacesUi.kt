@@ -112,7 +112,9 @@ fun FaceButtons(
 ) {
     val transform = Faces.transformLabel(p)
     val meld = Faces.meldInfo(p)
-    val partner = if (meld != null) Faces.meldPartner(state, p) else null
+    // The other half on your battlefield, from either card.
+    val other = if (p.meldParts.isEmpty()) Faces.meldOther(state, p) else null
+    val needs = meld?.first ?: if (p.meldParts.isEmpty() && !p.isToken) Faces.meldsWith(p) else null
     val doors = Faces.lockedDoors(p)
     val animated = Animate.label(p)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -124,12 +126,10 @@ fun FaceButtons(
                 Text("Played as ${p.name} ($full)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (meld != null) {
-            if (partner != null) {
-                Button(onClick = { onMeld(partner.id) }, modifier = Modifier.fillMaxWidth()) { Text("Meld with ${partner.name} into ${meld.second}") }
-            } else {
-                Text("Melds with ${meld.first} into ${meld.second} (needs ${meld.first} on your battlefield).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        if (other != null) {
+            Button(onClick = { onMeld(other.first.id) }, modifier = Modifier.fillMaxWidth()) { Text("Meld with ${other.first.name} into ${other.second}") }
+        } else if (needs != null) {
+            Text("Melds with $needs" + (meld?.let { " into ${it.second}" } ?: "") + " (needs $needs on your battlefield).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (p.meldParts.isNotEmpty()) {
             Text("Melded from " + p.meldParts.joinToString(" and ") { it.name } + ". Both go wherever it goes.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

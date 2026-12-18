@@ -53,6 +53,9 @@ enum class EventKind {
      * [GameEvent.revealed] the card when you named it): Wildgrowth Walker, "explores a land card".
      */
     EXPLORED,
+
+    /** You proliferated (Ezuri, Stalker of Spheres, "whenever you proliferate"). */
+    PROLIFERATED,
 }
 
 /**
@@ -118,6 +121,7 @@ object Events {
             EventKind.DEALT_DAMAGE -> damagedFits(h, event, src)
             EventKind.OPPONENT_CAST -> opponentCast.containsMatchIn(h)
             EventKind.EXPLORED -> exploredFits(h, event, src)
+            EventKind.PROLIFERATED -> Regex("""whenever you proliferate\b""").containsMatchIn(h)
             EventKind.CREATED_TOKENS -> Regex("""whenever you create (?:a|one or more|your first)? ?tokens?|whenever you create or sacrifice a token|tokens? (?:you control )?(?:are|is) created""").containsMatchIn(h)
         }
     }
@@ -267,7 +271,7 @@ object Events {
     /** Event triggers, with granted creature types counted ("whenever you sacrifice a Goblin"). */
     fun triggers(state: GameState, event: GameEvent): List<EtbTrigger> {
         val (board, typed) = StaticEffects.typed(state, event.permanents)
-        return Learned.filterEngine(state, eventTriggers(board, event.copy(permanents = typed)), describe(event), scriptEvents(state, event.copy(permanents = typed)))
+        return Etb.oncePerTurn(state, Learned.filterEngine(state, eventTriggers(board, event.copy(permanents = typed)), describe(event), scriptEvents(state, event.copy(permanents = typed))))
     }
 
     /** The same event in the terms card scripts (Forge) use. Leaving the battlefield is the death and leaves sites' own. */
@@ -299,6 +303,7 @@ object Events {
                 listOf("ChangesZone", "ChangesZoneAll").map { ScriptEvent(it, cards, origin = from, destination = "Graveyard") }
             }
             EventKind.DEALT_DAMAGE -> listOf("DamageDone", "DamageDoneOnce").map { ScriptEvent(it, cards, amount = e.amount, toPlayer = false) }
+            EventKind.PROLIFERATED -> listOf(ScriptEvent("Proliferate", playerId = me))
             EventKind.EXPLORED -> {
                 // An unnamed card is only known to be a land or not.
                 val revealed = e.revealed ?: e.how?.let { Permanent(name = "Revealed card", typeLine = if (it == "land") "Land" else "") }
@@ -323,6 +328,7 @@ object Events {
             EventKind.TO_GRAVEYARD -> "$names went to your graveyard" + (e.how?.let { " from the $it" } ?: "")
             EventKind.DEALT_DAMAGE -> "$names was dealt ${e.amount} damage"
             EventKind.OPPONENT_CAST -> "An opponent cast a spell (their number ${e.spellNumber} this turn)"
+            EventKind.PROLIFERATED -> "You proliferated"
             EventKind.EXPLORED -> "$names explored" + ((e.revealed?.name ?: e.how?.let { "a $it card" })?.let { " ($it)" } ?: "")
         }
     }

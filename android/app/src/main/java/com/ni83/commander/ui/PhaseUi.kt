@@ -56,6 +56,8 @@ data class CounterRequest(
     val type: String,
     val amount: Int,
     val label: String,
+    /** More permanents getting the same counters at once (Pump on all your creatures). */
+    val others: List<String> = emptyList(),
 )
 
 /**
@@ -84,6 +86,42 @@ fun requestCounters(
         else -> ask(CounterRequest(permanentId, type, amount, label))
     }
 }
+
+/**
+ * Adds the same counters to several permanents as one change ([requestCounters] for each would
+ * ask once per creature, and only the last question would stay up). Asks once when modifiers
+ * apply; what you check goes for each of them it applies to.
+ */
+fun requestCountersAll(
+    state: GameState?,
+    permanentIds: List<String>,
+    type: String,
+    amount: Int,
+    label: String,
+    update: (String?, (GameState) -> GameState) -> Unit,
+    ask: (CounterRequest) -> Unit,
+) {
+    val current = state ?: return
+    val ids = permanentIds.filter { id -> current.battlefield.any { it.id == id } }
+    if (ids.size <= 1) {
+        ids.firstOrNull()?.let { requestCounters(current, it, type, amount, label, update, ask) }
+        return
+    }
+    val any = amount > 0 && ids.any { id -> CounterRules.modifiers(current, current.battlefield.first { it.id == id }, type).isNotEmpty() }
+    when {
+        !any -> update(label) { st -> st.copy(battlefield = st.battlefield.map { if (it.id in ids) GameRules.addCounter(it, type, amount) else it }) }
+        current.autoModifiers -> update("$label (with counter modifiers)") { st -> ids.fold(st) { acc, id -> CounterRules.addAuto(acc, id, type, amount) } }
+        else -> ask(CounterRequest(ids.first(), type, amount, label, others = ids.drop(1)))
+    }
+}
+
+/** [request]'s counters with the [chosen] modifiers, on each permanent it's for (a modifier only where it applies). */
+fun addRequested(state: GameState, request: CounterRequest, chosen: List<CounterModifier>): GameState =
+    (listOf(request.permanentId) + request.others).fold(state) { st, id ->
+        val target = st.battlefield.firstOrNull { it.id == id } ?: return@fold st
+        val applies = CounterRules.modifiers(st, target, request.type)
+        CounterRules.addWith(st, id, request.type, request.amount, chosen.filter { m -> applies.any { it.source == m.source && it.text == m.text } })
+    }
 
 /** Step strip, checklist for the current step, and the Next button. */
 @Composable
@@ -270,7 +308,10 @@ fun CounterModifierDialog(
         title = { Text("Counter modifiers") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("${target?.name ?: "?"}: ${request.amount} ${request.type} counter${if (request.amount == 1) "" else "s"}")
+                Text(
+                    (target?.name ?: "?") + (if (request.others.isNotEmpty()) " and ${request.others.size} more" else "") +
+                        ": ${request.amount} ${request.type} counter${if (request.amount == 1) "" else "s"}" + if (request.others.isNotEmpty()) " each" else "",
+                )
                 all.forEach { m ->
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable { selected = if (m in selected) selected - m else selected + m },

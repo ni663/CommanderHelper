@@ -98,6 +98,8 @@ import com.ni83.commander.game.Activated
 import com.ni83.commander.game.ActivatedAbility
 import com.ni83.commander.game.Activation
 import com.ni83.commander.game.Animate
+import com.ni83.commander.game.Basic
+import com.ni83.commander.game.BasicLands
 import com.ni83.commander.game.BoardEffects
 import com.ni83.commander.game.BoardWipe
 import com.ni83.commander.game.CardFace
@@ -135,6 +137,7 @@ import com.ni83.commander.game.Goad
 import com.ni83.commander.game.History
 import com.ni83.commander.game.Learned
 import com.ni83.commander.game.LegendRule
+import com.ni83.commander.game.LifeEntry
 import com.ni83.commander.game.Limits
 import com.ni83.commander.game.LinePref
 import com.ni83.commander.game.LinePrefs
@@ -246,6 +249,8 @@ fun GameScreen(
     var scryfallTokens by remember { mutableStateOf<List<TokenSpec>>(emptyList()) }
     var tokenStatus by remember { mutableStateOf<String?>(null) }
     var showProliferate by remember { mutableStateOf(false) }
+    // Proliferates still to do ("proliferate twice", Tekuthal's doubling): the dialog comes up once for each.
+    var proliferatesLeft by remember { mutableIntStateOf(0) }
     var showLog by remember { mutableStateOf(false) }
     var confirmEnd by remember { mutableStateOf(false) }
     var showEndStep by remember { mutableStateOf(false) }
@@ -256,6 +261,7 @@ fun GameScreen(
     var counterRequest by remember { mutableStateOf<CounterRequest?>(null) }
     var emblemFor by remember { mutableStateOf<Player?>(null) }
     var showMana by remember { mutableStateOf(false) }
+    var showBasics by remember { mutableStateOf(false) }
     var popupCard by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var copyRequest by remember { mutableStateOf<CopyRequest?>(null) }
     // Legend rule: names you control two legends of, waiting for you to keep one; and groups you chose to leave.
@@ -424,19 +430,23 @@ fun GameScreen(
         val fresh = log.filter { it.seq > lifeSeen }
         lifeSeen = s.lifeSeq
         val meId = s.me?.id
-        val gained = fresh.filter { it.playerId == meId && it.change > 0 }.sumOf { it.change }
-        val lost = fresh.filter { it.playerId == meId && it.change < 0 }.sumOf { -it.change }
-        val theyLost = fresh.filter { it.playerId != meId && it.change < 0 }.sumOf { -it.change }
+        // Each separate gain or loss triggers on its own: two lifelinkers are two gains (CR 120.3f), each opponent's loss its own.
+        fun each(entries: List<LifeEntry>): List<Int> = entries.flatMap { e -> e.parts.ifEmpty { listOf(e.change) } }
+        val gains = each(fresh.filter { it.playerId == meId && it.change > 0 }).filter { it > 0 }
+        val losses = each(fresh.filter { it.playerId == meId && it.change < 0 }).filter { it < 0 }.map { -it }
+        val theirLosses = each(fresh.filter { it.playerId != meId && it.change < 0 }).filter { it < 0 }.map { -it }
+        val theyLost = theirLosses.sum()
         val st = game.state.value ?: return@LaunchedEffect
         // Speed goes up once on your turn when an opponent loses life.
         if (theyLost > 0) PlayerCounters.raiseSpeed(st)?.let { raised -> game.update("Speed ${raised.me?.counter(PlayerCounter.SPEED)}") { PlayerCounters.raiseSpeed(it) ?: it } }
         listOf(
-            Triple(EventKind.GAINED_LIFE, gained, "You gained $gained life"),
-            Triple(EventKind.LOST_LIFE, lost, "You lost $lost life"),
-            Triple(EventKind.OPPONENT_LOST_LIFE, theyLost, "Opponents lost $theyLost life"),
-        ).filter { it.second > 0 }.forEach { (kind, amount, title) ->
-            val triggers = Events.triggers(st, GameEvent(kind, amount))
-            if (triggers.isNotEmpty()) incoming = incoming + EtbRequest(title, "", "", triggers, manual = true)
+            Triple(EventKind.GAINED_LIFE, gains, "You gained ${gains.sum()} life"),
+            Triple(EventKind.LOST_LIFE, losses, "You lost ${losses.sum()} life"),
+            Triple(EventKind.OPPONENT_LOST_LIFE, theirLosses, "Opponents lost $theyLost life"),
+        ).filter { it.second.isNotEmpty() }.forEach { (kind, amounts, title) ->
+            // "Only once each turn": once for the lot.
+            val triggers = Etb.oncePerTurn(st, amounts.flatMap { Events.triggers(st, GameEvent(kind, it)) })
+            if (triggers.isNotEmpty()) incoming = incoming + EtbRequest(title + if (amounts.size > 1) " (${amounts.size} times)" else "", "", "", triggers, manual = true)
         }
     }
 
@@ -546,6 +556,13 @@ fun GameScreen(
             incoming = incoming + EtbRequest(title, "", "", triggers, manual = life)
         }
         return triggers
+    }
+
+    // Proliferate [times] times (doubled by "if you would proliferate, proliferate twice instead").
+    fun proliferate(times: Int) {
+        val st = game.state.value ?: return
+        proliferatesLeft += GameRules.proliferateTimes(st, times)
+        showProliferate = true
     }
 
     // Every cast: counted toward spells this turn (storm, "your second spell each turn") in the
@@ -760,6 +777,22 @@ fun GameScreen(
         if (option.sacrifice) fire(GameEvent(EventKind.SACRIFICED, 1, listOf(p)), "${p.name} sacrificed")
     }
 
+    // Basic lands by count: the new counts first (nothing enters or leaves), then tap some of each.
+    fun applyBasics(have: Map<Basic, Int>, tap: Map<Basic, Int>) {
+        val before = game.state.value ?: return
+        val cards = deck?.cards.orEmpty()
+        val changed = have.filter { (b, n) -> BasicLands.have(before, b) != n }
+        if (changed.isNotEmpty()) {
+            game.update("Basic lands: " + changed.entries.joinToString(", ") { "${it.value} ${it.key.land}" }) { st ->
+                changed.entries.fold(st) { acc, (b, n) -> BasicLands.setHave(acc, b, n, cards) }
+            }
+        }
+        if (tap.isEmpty()) return
+        val addMana = appSettings.showMana && appSettings.manaFromTaps
+        game.update("Tapped ${BasicLands.describe(tap)}" + if (addMana) " for ${BasicLands.manaText(tap)}" else "") { BasicLands.tap(it, tap, addMana) }
+        if (addMana) notify("+${BasicLands.manaText(tap)} (pool ${game.state.value?.let { ManaPool.total(it) } ?: 0})")
+    }
+
     fun tapPermanent(p: Permanent) {
         if (p.tapped) {
             game.update(null) { st -> st.copy(battlefield = st.battlefield.map { if (it.id == p.id) it.copy(tapped = false) else it }) }
@@ -872,24 +905,28 @@ fun GameScreen(
     }
 
     // A spell's own effect (life, damage, counters, pumps) as trigger buttons; storm copies make it happen more times.
+    // A modal spell ("Choose one —") shows its modes to pick from.
     fun spellEffects(name: String, text: String?, card: Permanent, times: Int): List<EtbTrigger> {
+        Spells.modal(name, text, card, times)?.let { return listOf(it) }
         val actions = Spells.effects(text, card)
         return if (actions.isEmpty()) emptyList() else listOf(EtbTrigger(name, null, text.orEmpty(), actions = actions, times = times))
     }
 
     // Instants and sorceries: cast, then straight to the graveyard (or exile), with triggers and actions.
     // [theirs]: an opponent's card you're casting (Gonti, Hostage Taker); it goes to their graveyard after.
+    // Storm: how many spells were cast before it this turn, asked once as it's cast. Yours are counted; opponents' you add.
+    fun askStorm(card: DeckCard, then: (Int) -> Unit) {
+        val yours = game.state.value?.spellsCast ?: 0
+        val theirsCast = game.state.value?.opponentSpells ?: 0
+        xPrompt = XPrompt(
+            card.name, "", then,
+            question = "Storm: how many spells were cast before ${card.name} this turn? You've cast $yours and opponents $theirsCast (from the Opponent cast counter), so ${yours + theirsCast} unless you missed some (CR 702.40).",
+        )
+    }
+
     fun castSpell(card: DeckCard, x: Int? = null, storm: Int? = null, theirs: Boolean = false) {
-        // Storm: copies for each spell cast before it this turn. Yours are counted; opponents' you add.
-        if (storm == null && Spells.hasStorm(card.oracleText)) {
-            val yours = game.state.value?.spellsCast ?: 0
-            val theirsCast = game.state.value?.opponentSpells ?: 0
-            xPrompt = XPrompt(
-                card.name, "", { n -> castSpell(card, x, n, theirs) },
-                question = "Storm: how many spells were cast before ${card.name} this turn? You've cast $yours and opponents $theirsCast (from the Opponent cast counter), so ${yours + theirsCast} unless you missed some (CR 702.40).",
-            )
-            return
-        }
+        // Storm: copies for each spell cast before it this turn.
+        if (storm == null && Spells.hasStorm(card.oracleText)) return askStorm(card) { n -> castSpell(card, x, n, theirs) }
         // The Adventure half: it resolves, then the card goes on an adventure (exile) to cast the creature later.
         val adventure = Faces.isAdventureHalf(card)
         val to = if (adventure) Zone.EXILE else Spells.destination(card.name, card.oracleText)
@@ -929,17 +966,29 @@ fun GameScreen(
     }
 
     // A card from the deck list: spells resolve, copies pick a target, the rest enter (with X if paid).
-    fun playCard(card: DeckCard, isCommander: Boolean, x: Int?) {
+    fun playCard(card: DeckCard, isCommander: Boolean, x: Int?, storm: Int? = null) {
         if (Spells.isSpell(card.typeLine)) {
             castSpell(card, x)
             return
         }
+        // Storm on a permanent spell (Aeve, Progenitor Ooze): asked once, as it's cast.
+        if (storm == null && Spells.hasStorm(card.oracleText)) return askStorm(card) { n -> playCard(card, isCommander, x, n) }
         // Clone, Phyrexian Metamorph, Spark Double: pick what it copies first.
         if (Copies.entersAsCopy(card.oracleText)) {
             copyRequest = CopyRequest(mode = CopyMode.ENTER, copierName = card.name, copierText = card.oracleText, enteringCard = card)
             return
         }
         val entering = GameRules.permanentFromCard(card, isCommander)
+        // Its storm copies resolve first, one at a time, as tokens (CR 707.10f). They aren't cast, so nothing asks about storm again.
+        val copies = storm ?: 0
+        if (copies > 0) {
+            val source = Copies.sourceOf(entering)
+            for (i in 1..copies) {
+                val token = Copies.tokens(source, CopyExceptions(), 1).first()
+                game.update("${card.name}: storm copy $i of $copies") { st -> st.copy(battlefield = st.battlefield + token) }
+                game.state.value?.battlefield?.firstOrNull { it.id == token.id }?.let { entered(it, "${card.name} (storm copy) entered") }
+            }
+        }
         game.update("${card.name} enters" + x?.let { " (X = $it)" }.orEmpty()) { st ->
             val added = st.copy(battlefield = st.battlefield + entering)
             if (x != null) XCost.onEnter(added, entering.id, x) else added
@@ -954,6 +1003,15 @@ fun GameScreen(
                 if (unlockTriggers.isNotEmpty()) incoming = incoming + EtbRequest("${p.faces.getOrNull(card.faceIndex)?.name ?: p.name} unlocked", p.id, p.name, unlockTriggers)
             }
         }
+    }
+
+    // Your deck's cards that can still be in your library: not on your battlefield, in your graveyard, exile, or the
+    // command zone, nor (with [exceptHand]) in your hand.
+    fun inLibrary(board: GameState, exceptHand: Boolean = true): List<DeckCard> {
+        val used = (board.battlefield.filter { !it.isToken && !it.theirs }.flatMap { p -> p.meldParts.map { it.name }.ifEmpty { listOf(p.cardName ?: p.name) } } +
+            board.graveyard.map { it.name } + board.exile.map { it.name } + board.commandZone.map { it.name } + (if (exceptHand) board.hand.map { it.name } else emptyList()))
+            .groupingBy { it }.eachCount()
+        return deck?.cards.orEmpty().filter { (used[it.name] ?: 0) < it.quantity }
     }
 
     // Leaving the battlefield: dies (graveyard), exiled, bounced, or to the command zone.
@@ -1073,6 +1131,38 @@ fun GameScreen(
         if (triggers.isNotEmpty()) incoming = incoming + EtbRequest("After $source", "", "", triggers)
     }
 
+    // Meld: both exiled, the melded card enters (its enter triggers too).
+    fun meldWith(p: Permanent, partnerId: String) {
+        val (_, resultName) = game.state.value?.let { Faces.meldOther(it, p) } ?: return
+        uiScope.launch {
+            val partner = game.state.value?.battlefield?.firstOrNull { it.id == partnerId } ?: return@launch
+            val ref = listOf(p, partner).firstNotNullOfOrNull { q ->
+                container.cards.cachedCard(DeckCard(name = q.cardName ?: q.name, scryfallId = q.scryfallId))?.allParts?.firstOrNull { it.component == "meld_result" }
+            }
+            val sc = runCatching { container.cards.card(DeckCard(name = resultName, scryfallId = ref?.id)) }.getOrNull()
+            if (sc == null && Faces.meldFace(listOf(p.cardName ?: p.name, partner.cardName ?: partner.name), resultName) == null) notify("Couldn't look up $resultName (offline?). Fix its stats with Edit everything.")
+            // Offline: the melded card's stats and text from the card scripts.
+            val face = sc?.asFace() ?: Faces.meldFace(listOf(p.cardName ?: p.name, partner.cardName ?: partner.name), resultName) ?: CardFace(resultName, typeLine = "Legendary Creature")
+            var meldedId: String? = null
+            game.update("${p.name} and ${partner.name} meld into $resultName") { st ->
+                val (next, m) = Faces.meld(st, p.id, partnerId, face, sc?.id)
+                meldedId = m?.id
+                next
+            }
+            game.state.value?.battlefield?.firstOrNull { it.id == meldedId }?.let { entered(it, "$resultName entered") }
+        }
+    }
+
+    // "Exile them, then meld them into ...": when you have both, they meld; otherwise it says what's missing.
+    fun meldFrom(sourceId: String?) {
+        val st = game.state.value ?: return
+        val p = st.battlefield.firstOrNull { it.id == sourceId } ?: return
+        val (needs, into) = Faces.meldInfo(p) ?: return
+        val other = Faces.meldOther(st, p)
+        if (other == null) notify("No meld: you need $needs on your battlefield to make $into")
+        else meldWith(p, other.first.id)
+    }
+
     // Pay the cost and do the effect; sacrificed permanents die (dies triggers, commander choice),
     // and tokens or proliferate open their own prompts.
     fun activateAbility(p: Permanent, a: ActivatedAbility, act: Activation) {
@@ -1104,7 +1194,8 @@ fun GameScreen(
                     }
                     Unit
                 }
-                EtbKind.PROLIFERATE -> showProliferate = true
+                EtbKind.PROLIFERATE -> proliferate(e.amount)
+                EtbKind.MELD -> meldFrom(p.id)
                 EtbKind.DISCOVER -> discoverRequest = DiscoverRequest(p.name, e.amount, e.cascade)
                 EtbKind.EXPLORE -> game.state.value?.let { st -> exploreFrom(p.name, st, e, p.id, null, act.targetId) }
                 // Back to its owner's hand or into exile, with its leave triggers.
@@ -1186,12 +1277,18 @@ fun GameScreen(
             return
         }
         val beforeIds = game.state.value?.battlefield?.map { it.id }?.toSet().orEmpty()
-        val extra = TypeChanges.describe(a.addTypes, a.addColors).takeIf { it.isNotBlank() }?.let { ", a $it in addition" }.orEmpty()
+        // An Aura coming back "attached to that creature": onto it, or (it's gone) it stays where it is (CR 303.4g).
+        val host = a.attachTo?.let { name -> game.state.value?.battlefield?.lastOrNull { it.isCreature && !it.theirs && (it.cardName ?: it.name).equals(name, true) } }
+        if (a.attachToSubject && host == null) {
+            notify("${card.name} stays put: ${a.attachTo ?: "that creature"} isn't on the battlefield to attach to")
+            return
+        }
+        val extra = TypeChanges.describe(a.addTypes, a.addColors).takeIf { it.isNotBlank() }?.let { ", a $it in addition" }.orEmpty() + (host?.let { ", attached to ${it.name}" } ?: "")
         game.update("$source: ${card.name} returns to the battlefield$extra") { st ->
             val back = Zones.returnCard(st, card.id, null)
             val arrived = back.battlefield.firstOrNull { it.id !in beforeIds } ?: return@update back
             val dressed = back.copy(battlefield = back.battlefield.map { p ->
-                if (p.id == arrived.id) TypeChanges.addTypes(if (a.transformed) Faces.transform(p) else p, a.addTypes, a.addColors).copy(tapped = a.enterTapped) else p
+                if (p.id == arrived.id) TypeChanges.addTypes(if (a.transformed) Faces.transform(p) else p, a.addTypes, a.addColors).copy(tapped = a.enterTapped, attachedTo = host?.id ?: p.attachedTo) else p
             })
             if (a.amount > 0) CounterRules.addAuto(dressed, arrived.id, a.counterType, a.amount) else dressed
         }
@@ -1360,27 +1457,6 @@ fun GameScreen(
         addFromDeck(printed, isCommander = card.isCommander)
     }
 
-    // Meld: both exiled, the melded card enters (its enter triggers too).
-    fun meldWith(p: Permanent, partnerId: String) {
-        val (_, resultName) = Faces.meldInfo(p) ?: return
-        uiScope.launch {
-            val partner = game.state.value?.battlefield?.firstOrNull { it.id == partnerId } ?: return@launch
-            val ref = listOf(p, partner).firstNotNullOfOrNull { q ->
-                container.cards.cachedCard(DeckCard(name = q.cardName ?: q.name, scryfallId = q.scryfallId))?.allParts?.firstOrNull { it.component == "meld_result" }
-            }
-            val sc = runCatching { container.cards.card(DeckCard(name = resultName, scryfallId = ref?.id)) }.getOrNull()
-            if (sc == null) notify("Couldn't look up $resultName (offline?). Fix its stats with Edit everything.")
-            val face = sc?.asFace() ?: CardFace(resultName, typeLine = "Legendary Creature")
-            var meldedId: String? = null
-            game.update("${p.name} and ${partner.name} meld into $resultName") { st ->
-                val (next, m) = Faces.meld(st, p.id, partnerId, face, sc?.id)
-                meldedId = m?.id
-                next
-            }
-            game.state.value?.battlefield?.firstOrNull { it.id == meldedId }?.let { entered(it, "$resultName entered") }
-        }
-    }
-
     // Rooms: unlock a door, and its "When you unlock this door".
     fun unlockDoor(p: Permanent, door: Int) {
         val doorName = p.faces.getOrNull(door)?.name ?: return
@@ -1492,6 +1568,7 @@ fun GameScreen(
         game.state.value?.let { st -> if (!Etb.nthReached(st, a, t)) return }
         when (a.kind) {
             EtbKind.COUNT_RESOLUTION -> game.update(null) { Etb.apply(it, a, t, request.enteringId, null) }
+            EtbKind.MELD -> meldFrom(t.sourceId)
             EtbKind.TRANSFORM -> {
                 val st = game.state.value ?: return
                 val p = st.battlefield.firstOrNull { it.id == t.sourceId } ?: return
@@ -1523,7 +1600,7 @@ fun GameScreen(
                     }
                 }
             }
-            EtbKind.PROLIFERATE -> showProliferate = true
+            EtbKind.PROLIFERATE -> proliferate(a.amount)
             EtbKind.DISCOVER -> {
                 // "Discover X, where X is ...": counted now.
                 val st = game.state.value
@@ -1569,8 +1646,9 @@ fun GameScreen(
                         addTypes = a.addTypes,
                         addColors = a.addColors,
                         transformed = a.transformed,
+                        attachTo = a.attachTo,
                     )
-                    game.update("${t.source}: ${card.name} returns at the beginning of the next end step") { it.copy(delayed = it.delayed + waiting) }
+                    game.update("${t.source}: ${card.name} returns at the beginning of the next end step" + (a.attachTo?.let { " attached to $it" } ?: "")) { it.copy(delayed = it.delayed + waiting) }
                     notify("${card.name} comes back at the next end step")
                 } else returnCard(card, t.source, a)
             }
@@ -1812,7 +1890,9 @@ fun GameScreen(
         }.joinToString(", ")
         val blocked = blocks.values.count { it.isNotEmpty() }
         game.update("Attacked by ${attackers.size}" + (if (blocked > 0) ", blocked $blocked" else "") + ": $line") { Combat.defend(it, attackers, blocks).state }
-        if (d.gained > 0) game.update("Lifelink: you gain ${d.gained}") { st -> st.copy(players = st.players.map { if (it.isMe) it.copy(life = it.life + d.gained) else it }) }
+        if (d.gained > 0) game.update("Lifelink: you gain ${d.gained}") { st ->
+            st.copy(players = st.players.map { if (it.isMe) it.copy(life = it.life + d.gained) else it }, lifeParts = st.me?.let { mapOf(it.id to d.gains) }.orEmpty())
+        }
         val now = game.state.value ?: return
         d.dealt.forEach { (id, n) -> now.battlefield.firstOrNull { it.id == id }?.let { p -> fire(GameEvent(EventKind.DEALT_DAMAGE, n, listOf(p)), "${p.name} dealt damage") } }
         // Their attackers your blockers killed: your "whenever a creature dies" triggers for them.
@@ -1845,9 +1925,11 @@ fun GameScreen(
     fun performWipe(spec: WipeSpec, picked: Set<String>, commandersHome: Boolean) {
         val before = game.state.value ?: return
         val hits = BoardWipe.plan(before, spec, picked)
-        if (hits.isEmpty()) return
+        val theirs = spec.theirs()
+        if (hits.isEmpty() && theirs.isEmpty()) return
         game.update(BoardWipe.summary(spec, hits)) { BoardWipe.apply(it, spec, hits, commandersHome) }
-        val triggers = BoardWipe.triggers(before, hits)
+        // Yours and theirs die at the same time: Blood Artist in the pile still sees all of them (CR 603.10a).
+        val triggers = BoardWipe.triggers(before, hits) + if (theirs.isEmpty()) emptyList() else Etb.opponentsDied(before, theirs)
         if (triggers.isNotEmpty()) incoming = incoming + EtbRequest("After ${spec.source.ifBlank { "the wipe" }}", "", "", triggers)
         notify(BoardWipe.summary(spec, hits))
     }
@@ -2088,7 +2170,7 @@ fun GameScreen(
                 showProliferate = proliferateVisible,
                 showAsk = appSettings.showAskAi,
                 onMana = { showMana = true },
-                onProliferate = { showProliferate = true },
+                onProliferate = { proliferate(1) },
                 onAsk = { onAsk(null) },
                 spells = if (countsSpells) s.spellsCast to s.opponentSpells else null,
                 onOpponentCast = { opponentCast() },
@@ -2158,7 +2240,7 @@ fun GameScreen(
                     onNext = { phaseNext(phaseOptions) },
                     onCheck = { key -> game.update(null) { Phases.toggleChecked(it, key) } },
                     onToggleCombat = { game.update(null) { it.copy(combatDetail = !it.combatDetail) } },
-                    onProliferate = { showProliferate = true },
+                    onProliferate = { proliferate(1) },
                     onCopy = { r -> copyFromReminder(r.text, r.source) },
                 )
             } else if (turnReminders.isNotEmpty()) {
@@ -2218,6 +2300,7 @@ fun GameScreen(
                     onCombatDamage = { showDamage = true },
                     onBlock = { showBlock = true },
                     onTheirDeaths = { showTheirDeaths = true },
+                    onBasics = { showBasics = true },
                 )
                 else -> ZonesTab(
                     state = s,
@@ -2308,11 +2391,9 @@ fun GameScreen(
     }
 
     discoverRequest?.let { req ->
-        val usedNames = (s.battlefield.filter { !it.isToken }.flatMap { p -> p.meldParts.map { it.name }.ifEmpty { listOf(p.cardName ?: p.name) } } + s.graveyard.map { it.name } + s.exile.map { it.name })
-            .groupingBy { it }.eachCount()
         DiscoverDialog(
             request = req,
-            deckCards = deck?.cards.orEmpty().filter { (usedNames[it.name] ?: 0) < it.quantity },
+            deckCards = inLibrary(s),
             onCast = { card -> discoverRequest = null; discoverHit(req, card, cast = true) },
             onNotCast = { card -> discoverRequest = null; discoverHit(req, card, cast = false) },
             onMissed = { discoverRequest = null; discoverHit(req, null, cast = false) },
@@ -2321,11 +2402,9 @@ fun GameScreen(
     }
 
     putRequest?.let { req ->
-        val usedNames = (s.battlefield.filter { !it.isToken }.flatMap { p -> p.meldParts.map { it.name }.ifEmpty { listOf(p.cardName ?: p.name) } } + s.graveyard.map { it.name } + s.exile.map { it.name })
-            .groupingBy { it }.eachCount()
         PutCardDialog(
             request = req,
-            deckCards = deck?.cards.orEmpty().filter { (usedNames[it.name] ?: 0) < it.quantity },
+            deckCards = inLibrary(s, exceptHand = req.fromZone != "hand"),
             graveyard = s.graveyard,
             onPickCard = { card -> putRequest = null; putOntoBattlefield(req, card, null) },
             onPickZoneCard = { zc -> putRequest = null; putOntoBattlefield(req, null, zc) },
@@ -2416,8 +2495,8 @@ fun GameScreen(
             request = request,
             state = s,
             update = game::update,
-            addCounters = { id, type, amount, label ->
-                requestCounters(game.state.value, id, type, amount, label, game::update) { counterRequest = it }
+            addCounters = { ids, type, amount, label ->
+                requestCountersAll(game.state.value, ids, type, amount, label, game::update) { counterRequest = it }
             },
             onDismiss = { pumpRequest = null },
         )
@@ -2548,12 +2627,10 @@ fun GameScreen(
 
     // After the trigger list, so it opens on top of the trigger that explores.
     exploreQueue.firstOrNull()?.let { req ->
-        val usedNames = (s.battlefield.filter { !it.isToken }.flatMap { p -> p.meldParts.map { it.name }.ifEmpty { listOf(p.cardName ?: p.name) } } + s.graveyard.map { it.name } + s.exile.map { it.name } + s.hand.map { it.name })
-            .groupingBy { it }.eachCount()
         ExploreDialog(
             request = req.copy(onTop = knownTop?.takeIf { it.first == turnKey(s) }?.second),
             names = req.explorerIds.distinct().associateWith { id -> s.battlefield.firstOrNull { it.id == id }?.name ?: "It" },
-            library = deck?.cards.orEmpty().filter { (usedNames[it.name] ?: 0) < it.quantity },
+            library = inLibrary(s),
             onExplored = { e -> explored(req.source, e) },
             onFinish = { top -> exploreFinished(top) },
         )
@@ -2798,14 +2875,15 @@ fun GameScreen(
     resolveRequest?.let { request ->
         ResolveDialog(
             request = request,
-            onProliferate = { showProliferate = true },
+            onProliferate = { proliferate(1) },
             onCopy = {
                 closeResolve(request)
                 val text = request.text ?: request.triggers.firstOrNull { it.makesCopy }?.text.orEmpty()
                 copyFromReminder(text, request.source)
             },
             onTokens = { spec, count -> createTokens(spec, count) },
-            onWipe = { spec -> closeResolve(request); wipeSpec = spec },
+            // Its colors, for protection from a color in response.
+            onWipe = { spec -> closeResolve(request); wipeSpec = spec.copy(colors = deck?.cards?.firstOrNull { it.name == request.source || it.fullName == request.source }?.colors.orEmpty()) },
             animateTargets = request.resolution.animate?.takeIf { it.who == EtbWho.TARGET }?.let { spec -> Animate.targets(s, spec).map { it.id to it.name } }.orEmpty(),
             onAnimate = { spec, picked ->
                 val pickedName = picked?.let { id -> s.battlefield.firstOrNull { it.id == id }?.name }
@@ -2882,11 +2960,18 @@ fun GameScreen(
     if (showProliferate) {
         ProliferateDialog(
             state = s,
+            left = proliferatesLeft,
             onApply = { chosen ->
-                showProliferate = false
+                proliferatesLeft = (proliferatesLeft - 1).coerceAtLeast(0)
+                showProliferate = proliferatesLeft > 0
                 game.update("Proliferate (${chosen.size} counter kinds)") { GameRules.proliferate(it, chosen) }
+                // "Whenever you proliferate": once for each time.
+                fire(GameEvent(EventKind.PROLIFERATED, 1), "You proliferated")
             },
-            onDismiss = { showProliferate = false },
+            onDismiss = {
+                proliferatesLeft = 0
+                showProliferate = false
+            },
         )
     }
 
@@ -2902,7 +2987,7 @@ fun GameScreen(
                         ManaText(r.text, style = MaterialTheme.typography.bodyMedium)
                     }
                     if (endReminders.any { it.proliferate }) {
-                        FilledTonalButton(onClick = { showProliferate = true }) { Text("Proliferate now") }
+                        FilledTonalButton(onClick = { proliferate(1) }) { Text("Proliferate now") }
                     }
                     endReminders.firstOrNull { it.makesCopy }?.let { r ->
                         FilledTonalButton(onClick = { copyFromReminder(r.text, r.source) }) { Text("Copy...") }
@@ -2988,8 +3073,7 @@ fun GameScreen(
             onApply = { mods, always ->
                 counterRequest = null
                 game.update(request.label + if (mods.isNotEmpty()) " (with ${mods.joinToString { it.source }})" else "") { st ->
-                    CounterRules.addWith(st, request.permanentId, request.type, request.amount, mods)
-                        .let { if (always) it.copy(autoModifiers = true) else it }
+                    addRequested(st, request, mods).let { if (always) it.copy(autoModifiers = true) else it }
                 }
             },
             onDismiss = { counterRequest = null },
@@ -3006,6 +3090,16 @@ fun GameScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showLog = false }) { Text("Close") } },
+        )
+    }
+
+    if (showBasics) {
+        BasicLandsDialog(
+            state = s,
+            deck = deck?.cards.orEmpty(),
+            addsMana = appSettings.showMana && appSettings.manaFromTaps,
+            onDone = { have, tap -> showBasics = false; applyBasics(have, tap) },
+            onDismiss = { showBasics = false },
         )
     }
 
@@ -3529,6 +3623,7 @@ private fun TheirsSearch(
 @Composable
 private fun ProliferateDialog(
     state: GameState,
+    left: Int,
     onApply: (Set<ProliferateTarget>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -3537,7 +3632,7 @@ private fun ProliferateDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Proliferate") },
+        title = { Text(if (left > 1) "Proliferate ($left to go)" else "Proliferate") },
         text = {
             if (targets.isEmpty()) {
                 Text("No counters on the board yet.")

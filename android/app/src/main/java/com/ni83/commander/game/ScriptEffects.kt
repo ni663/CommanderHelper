@@ -136,23 +136,30 @@ object ScriptEffects {
 
     /** The subtypes a target must have ("Creature.Vampire+YouCtrl+attacking+nonDemon" is Vampire), comma-joined; null for any. */
     private fun targetSubtypes(valid: String): String? =
-        valid.substringAfter('.', "").split('+').filter { Regex("""^[A-Z][a-z]+$""").matches(it) && it !in setOf("YouCtrl", "Other", "StrictlyOther") }
-            .joinToString(",").ifBlank { null }
+        valid.substringAfter('.', "").split('+').mapNotNull { subtypeProp(it) }.filter { it !in setOf("YouCtrl", "Other", "StrictlyOther") }
+            .joinToString(" ").ifBlank { null }
+
+    /** "Vampire" as itself, "nonHuman" as "Non-Human"; anything else null. */
+    private fun subtypeProp(prop: String): String? = when {
+        Regex("""^[A-Z][a-z]+$""").matches(prop) -> prop
+        Regex("""^non[A-Z][a-z]+$""").matches(prop) -> "Non-" + prop.removePrefix("non")
+        else -> null
+    }
 
     /** "Creature.Merfolk+YouCtrl": each of your creatures of those subtypes (null filter: any creature). Null: by hand. */
     private fun exploreGroup(valid: String): Pair<EtbWho, String?>? {
         if (valid.contains(',') || !valid.startsWith("Creature")) return null
         val props = valid.substringAfter('.', "").split('+').filter { it.isNotBlank() }
         val known = setOf("YouCtrl", "Other", "StrictlyOther", "attacking")
-        val subtypes = props.filter { it !in known && Regex("""^[A-Z][a-z]+$""").matches(it) }
-        if (props.any { it !in known && it !in subtypes } || "YouCtrl" !in props) return null
+        val subtypes = props.filter { it !in known }.mapNotNull { subtypeProp(it) }
+        if (props.any { it !in known && subtypeProp(it) == null } || "YouCtrl" !in props) return null
         val other = "Other" in props || "StrictlyOther" in props
         val who = when {
             "attacking" in props -> if (other) EtbWho.EACH_OTHER_ATTACKING else EtbWho.EACH_ATTACKING
             other -> EtbWho.EACH_OTHER_YOURS
             else -> EtbWho.EACH_YOURS
         }
-        return who to subtypes.joinToString(",").ifBlank { null }
+        return who to subtypes.joinToString(" ").ifBlank { null }
     }
 
     private enum class Players { YOU, EACH_OPPONENT, PICK, THAT, EACH, UNKNOWN }
@@ -681,11 +688,14 @@ object ScriptEffects {
             }
             "Pump" -> {
                 val who = permanentWho(p, defaultSelf = true) ?: return byHand
-                pump(p, who, face, ctx) ?: byHand
+                // "Target Zombie": only creatures of those types can be picked.
+                val types = p["ValidTgts"]?.takeIf { it.startsWith("Creature") && !it.contains(',') }?.let { targetSubtypes(it) }
+                pump(p, who, face, ctx, types) ?: byHand
             }
             "PumpAll" -> {
-                val who = groupWho(p["ValidCards"]) ?: return byHand
-                pump(p, who, face, ctx) ?: byHand
+                // "Zombies you control get +1/+1": each of yours of those types.
+                val (who, types) = groupWho(p["ValidCards"])?.let { it to null } ?: p["ValidCards"]?.let { exploreGroup(it) } ?: return byHand
+                pump(p, who, face, ctx, types) ?: byHand
             }
             "Mana" -> {
                 val n = amount(p["Amount"], face, ctx) ?: return byHand
@@ -751,6 +761,8 @@ object ScriptEffects {
                 if (action == null || next == null) byHand
                 else listOf(action.copy(who = if (remembered == "Self") EtbWho.SOURCE else EtbWho.ENTERING)) to ScriptCoverage.unread(next)
             }
+            // "Exile them, then meld them into ...": the screen melds them when both are yours.
+            "Meld" -> done(EtbAction(EtbKind.MELD, EtbWho.SOURCE))
             "SetState" -> if (p["Mode"] == "Transform" && (p["Defined"] == null || p["Defined"] == "Self")) done(EtbAction(EtbKind.TRANSFORM, EtbWho.SOURCE)) else byHand
             "Effect" -> {
                 // An emblem: an effect that lasts forever with triggers of its own.
@@ -843,7 +855,7 @@ object ScriptEffects {
     private fun shownLabels(actions: List<EtbAction>, t: EtbTrigger, entering: Permanent) = Etb.shown(actions).map { Etb.label(it, t, entering) }
 
     /** "+2/+0 and flying until end of turn": a pump, keywords, or both. */
-    private fun pump(p: ScriptParams, who: EtbWho, face: ScriptFace, ctx: ScriptContext): Pair<List<EtbAction>, List<String>>? {
+    private fun pump(p: ScriptParams, who: EtbWho, face: ScriptFace, ctx: ScriptContext, types: String? = null): Pair<List<EtbAction>, List<String>>? {
         val nextTurn = p["Duration"] == "UntilYourNextTurn"
         if (p["Duration"] != null && p["Duration"] != "UntilEndOfTurn" && !nextTurn) return null
         val att = p["NumAtt"]?.let { amount(it.removePrefix("+"), face, ctx) ?: return null } ?: 0
@@ -855,8 +867,8 @@ object ScriptEffects {
             (if (nextTurn) "Until your next turn: " else "Until end of turn: ") + k.removePrefix("HIDDEN ").replace("CARDNAME", "it").replace(':', ' ').trim().removeSuffix(".").replaceFirstChar { it.lowercase() }
         }
         val out = mutableListOf<EtbAction>()
-        if (att != 0 || def != 0) out += EtbAction(EtbKind.PUMP, who, att, toughness = def, untilNextTurn = nextTurn)
-        if (keywords.isNotEmpty()) out += EtbAction(EtbKind.KEYWORDS, who, keywords = keywords, untilNextTurn = nextTurn)
+        if (att != 0 || def != 0) out += EtbAction(EtbKind.PUMP, who, att, toughness = def, cardFilter = types, untilNextTurn = nextTurn)
+        if (keywords.isNotEmpty()) out += EtbAction(EtbKind.KEYWORDS, who, keywords = keywords, cardFilter = types, untilNextTurn = nextTurn)
         return if (out.isEmpty()) null else out to rest
     }
 }

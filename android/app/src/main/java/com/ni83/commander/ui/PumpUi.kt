@@ -48,7 +48,7 @@ fun PumpDialog(
     request: PumpRequest,
     state: GameState,
     update: Update,
-    addCounters: (permanentId: String, type: String, amount: Int, label: String) -> Unit,
+    addCounters: (permanentIds: List<String>, type: String, amount: Int, label: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val creatures = state.battlefield.filter { it.isCreature }
@@ -95,12 +95,11 @@ fun PumpDialog(
         }
     }
 
+    // All of them at once: one change, one question about Hardened Scales and the like.
     fun counters(n: Int) {
-        ids.forEach { id ->
-            val name = state.battlefield.firstOrNull { it.id == id }?.name ?: "Creature"
-            if (n > 0) addCounters(id, Counters.PLUS, n, "$name +$n +1/+1 counter" + if (n > 1) "s" else "")
-            else addCounters(id, Counters.MINUS, -n, "$name ${-n} -1/-1 counter" + if (n < -1) "s" else "")
-        }
+        if (ids.isEmpty()) return
+        if (n > 0) addCounters(ids, Counters.PLUS, n, "$who +$n +1/+1 counter" + if (n > 1) "s" else "")
+        else addCounters(ids, Counters.MINUS, -n, "$who ${-n} -1/-1 counter" + if (n < -1) "s" else "")
     }
 
     AlertDialog(

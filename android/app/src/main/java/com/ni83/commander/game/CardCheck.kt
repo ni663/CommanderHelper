@@ -277,6 +277,7 @@ object CardCheck {
         keywordLine(line)?.let { return it }
         if (castLater.containsMatchIn(line)) return LineCheck(line, Handling.TAP, "From your hand: exiles it and reminds you when you can cast it")
         if (Spells.hasStorm(line)) return LineCheck(line, Handling.TAP, "When you cast it, asks how many spells were cast before it this turn (yours are counted) and does its effect that many more times")
+        if (Spells.isModeHeader(line)) return LineCheck(line, Handling.TAP, "When you cast it, its modes come up as buttons: tap the one you chose (a mode the app can't do is marked by hand)")
         val r = runCatching { Spells.resolution(line, p.name) }.getOrNull()
         val effects = runCatching { Spells.effects(line, p) }.getOrDefault(emptyList()).map { describe(it) }
         val does = listOfNotNull(
@@ -308,6 +309,11 @@ object CardCheck {
 
     private fun permanentLine(line: String, p: Permanent, caught: List<Pair<String, EtbTrigger>>, activated: List<ActivatedAbility>, statics: List<StaticEffect>): LineCheck {
         keywordLine(line)?.let { return it }
+        // Storm on a permanent spell: its copies become tokens (CR 702.40, 707.10f).
+        if (Spells.hasStorm(line)) return LineCheck(line, Handling.TAP, "When you cast it, asks how many spells were cast before it this turn (yours are counted) and makes that many token copies; they aren't cast, so storm and cast triggers don't happen again")
+        if (Regex("""isn't legendary (?:if|as long as|while) it's a token""", RegexOption.IGNORE_CASE).containsMatchIn(line)) {
+            return LineCheck(line, Handling.AUTO, "Its token copies aren't legendary, so the legend rule leaves them alone")
+        }
         // 'Equipped creature has "..."': written into what gets it, so its triggers, Activate, and Tap read it as their own.
         if (Granted.givenBy(line, p).isNotEmpty()) {
             val bonus = statics.firstOrNull { same(it.text, line) }?.let { e -> listOfNotNull(if (e.power != 0 || e.toughness != 0) "%+d/%+d".format(e.power, e.toughness) else null, e.keywords.joinToString(", ").ifBlank { null }).joinToString(", ") }
@@ -463,6 +469,7 @@ object CardCheck {
         EtbKind.KEYWORDS -> "gives keywords until end of turn"
         EtbKind.COUNT_RESOLUTION -> "counts how many times it resolved this turn"
         EtbKind.TRANSFORM -> "transforms it"
+        EtbKind.MELD -> "melds them (with a Meld button)"
         EtbKind.EMBLEM -> "gives you an emblem"
         EtbKind.MOVE -> "returns one of yours to hand or exiles it"
         EtbKind.DISCOVER -> "discover or cascade (asks which card you hit)"

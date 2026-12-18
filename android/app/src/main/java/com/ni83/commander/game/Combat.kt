@@ -15,15 +15,41 @@ object Combat {
     private fun has(p: Permanent, stats: Stats?, keyword: String): Boolean =
         keywords(p, stats).any { Keywords.base(it).equals(keyword, true) }
 
-    /** Why [p] can't attack right now, or null if it can. */
-    fun whyNot(p: Permanent, stats: Stats?): String? {
+    /**
+     * Why [p] can't attack right now, or null if it can. Defender stops it (CR 702.3b) unless
+     * something on [board] says it "can attack as though it didn't have defender".
+     */
+    fun whyNot(p: Permanent, stats: Stats?, board: GameState? = null): String? {
         if (!p.isCreature) return "not a creature"
+        if (p.theirs) return "not yours"
         if (p.tapped) return "tapped"
         if (p.attacking) return "already attacking"
-        if (has(p, stats, "Defender")) return "defender"
+        if (has(p, stats, "Defender") && (board == null || !attacksDespiteDefender(board, p))) return "defender"
         if (Regex("""\b(this creature|${Regex.escape(p.name.substringBefore(','))}) can't attack\b""", RegexOption.IGNORE_CASE).containsMatchIn(p.oracleText.orEmpty())) return "can't attack"
         if (p.sick && !has(p, stats, "Haste")) return "summoning sick"
         return null
+    }
+
+    private val despiteDefender = Regex("""(?:^|[.:\n]\s*|,\s+)([^.:,\n]*?)\s+can attack (?:this turn )?as though (?:it|they) didn't have defender""", RegexOption.IGNORE_CASE)
+
+    /**
+     * "Wall creatures can attack as though they didn't have defender", "Each creature you control
+     * with defender ... can attack as though it didn't have defender", "Enchanted creature can
+     * attack ...", "As long as ..., this creature can attack ...": does one of yours let [p] attack?
+     */
+    fun attacksDespiteDefender(state: GameState, p: Permanent): Boolean = state.battlefield.any { src ->
+        !src.theirs && despiteDefender.findAll(Sections.active(src.oracleText, src).orEmpty()).any { m ->
+            // "Each creature you control with defender assigns combat damage ... and": the creatures, without the rest.
+            val subject = m.groupValues[1].trim().removeSuffix(" and").substringBefore(" with defender").trim()
+            val lower = subject.lowercase()
+            val name = src.name.substringBefore(',').lowercase()
+            when {
+                lower in setOf("it", "this creature", "~") || lower == name || lower == src.name.lowercase() -> src.id == p.id
+                lower.startsWith("enchanted") || lower.startsWith("equipped") -> src.attachedTo == p.id
+                lower.startsWith("other ") -> p.id != src.id && !p.theirs && Dynamic.subjectMatcher(subject.substring(6), src)?.invoke(p) != false
+                else -> !p.theirs && (Dynamic.subjectMatcher(subject.replace(Regex("""\s+you control$""", RegexOption.IGNORE_CASE), ""), src)?.invoke(p) ?: false)
+            }
+        }
     }
 
     fun vigilance(p: Permanent, stats: Stats?): Boolean = has(p, stats, "Vigilance")
@@ -34,7 +60,7 @@ object Combat {
 
     /** Short tags for one of your creatures' combat keywords (FS, DT, TR, LL, IND, FLY, VIG...). */
     fun tags(p: Permanent, stats: Stats?): List<String> =
-        (incomingKeywords + listOf("Vigilance" to "VIG", "Reach" to "RCH")).filter { (k, _) -> has(p, stats, k) }.map { it.second }
+        (incomingKeywords + listOf("Vigilance" to "VIG", "Reach" to "RCH", "Defender" to "DEF")).filter { (k, _) -> has(p, stats, k) }.map { it.second }
 
     /**
      * Declare attackers: tap them (not vigilance) and mark them attacking. [assignments]: who
@@ -427,8 +453,35 @@ object Combat {
         val regular: Boolean get() = !firstStrike || doubleStrike
     }
 
-    /** How an attacker was blocked: its blockers, in the order you give them its damage. */
-    data class Block(val blockers: List<Blocker> = listOf(Blocker()))
+    /**
+     * How an attacker was blocked: its blockers, in the order you give them its damage.
+     * [assigned]: the damage you give each blocker yourself (CR 510.1c), in [blockers] order;
+     * null gives each lethal damage in order. What's left over goes to the player with trample,
+     * once each blocker has lethal damage (CR 702.19c), and otherwise onto the blockers.
+     */
+    data class Block(val blockers: List<Blocker> = listOf(Blocker()), val assigned: List<Int>? = null)
+
+    /** Lethal damage to each blocker in order (1 with deathtouch), the rest to the last one, or kept for the player with trample. */
+    fun lethalSplit(power: Int, blockers: List<Blocker>, deathtouch: Boolean, trample: Boolean): List<Int> {
+        var left = power.coerceAtLeast(0)
+        val out = blockers.map { b -> minOf(left, if (deathtouch) 1 else b.toughness.coerceAtLeast(0)).also { left -= it } }.toMutableList()
+        if (!trample && left > 0 && out.isNotEmpty()) out[out.lastIndex] += left
+        return out
+    }
+
+    /** What's wrong with your own split of [power] among [block]'s blockers, or null. */
+    fun splitProblem(power: Int, block: Block, deathtouch: Boolean, trample: Boolean): String? {
+        val split = block.assigned ?: return null
+        val total = split.sum()
+        val lethal = block.blockers.map { if (deathtouch) 1 else it.toughness }
+        return when {
+            total > power -> "That's $total: more than its $power power."
+            trample && total < power && split.indices.any { split[it] < lethal[it] } ->
+                "Each blocker needs lethal damage (${if (deathtouch) "1 with deathtouch" else "its toughness"}) before any goes to the player: the rest fills them up first."
+            !trample && total < power -> "Without trample the ${power - total} left over goes on the last blocker."
+            else -> null
+        }
+    }
 
     /** One blocker after combat: the damage your attacker dealt it, and whether it died. */
     data class BlockerResult(val dealt: Int, val dies: Boolean)
@@ -570,28 +623,28 @@ object Combat {
                     hits += Hit(a.id, defender, if (tramples) Replacements.damageToOpponent(state, a, power, defender).first else 0, 0)
                     continue
                 }
-                // Lethal damage to each in order (CR 702.19b counts damage it already has; deathtouch makes 1 lethal).
                 var left = power
                 var toBlockers = 0
+                fun give(i: Int, n: Int) {
+                    val g = minOf(left, n.coerceAtLeast(0))
+                    if (g <= 0) return
+                    blockerDamage.getValue(a.id)[i] += g
+                    if (dt) blockerDeathtouched.getValue(a.id)[i] = true
+                    left -= g
+                    toBlockers += g
+                }
+                // Your own split first, if you made one.
+                block.assigned?.let { split -> for (i in alive) give(i, split.getOrElse(i) { 0 }) }
+                // Then lethal damage to each in order (CR 702.19b counts damage it already has; deathtouch makes 1 lethal).
                 for (i in alive) {
                     if (left <= 0) break
-                    val lethal = if (dt) 1 else (block.blockers[i].toughness - blockerDamage.getValue(a.id)[i]).coerceAtLeast(0)
-                    val give = minOf(left, lethal)
-                    blockerDamage.getValue(a.id)[i] += give
-                    if (dt && give > 0) blockerDeathtouched.getValue(a.id)[i] = true
-                    left -= give
-                    toBlockers += give
+                    val has = blockerDamage.getValue(a.id)[i]
+                    give(i, if (dt) (if (blockerDeathtouched.getValue(a.id)[i]) 0 else 1) else block.blockers[i].toughness - has)
                 }
                 var toPlayer = 0
                 if (left > 0) {
-                    if (tramples) toPlayer = left
-                    else {
-                        // Without trample it all stays on the blockers: the rest on the last one.
-                        val last = alive.last()
-                        blockerDamage.getValue(a.id)[last] += left
-                        if (dt) blockerDeathtouched.getValue(a.id)[last] = true
-                        toBlockers += left
-                    }
+                    // Without trample it all stays on the blockers: the rest on the last one.
+                    if (tramples) toPlayer = left else give(alive.last(), left)
                 }
                 hits += Hit(a.id, defender, Replacements.damageToOpponent(state, a, toPlayer, defender).first, toBlockers)
             }
@@ -638,23 +691,32 @@ object Combat {
     private fun applyHits(state: GameState, hits: List<Hit>, stats: Map<String, Stats>): GameState {
         val me = state.me ?: return state
         val byId = state.battlefield.associateBy { it.id }
-        var gain = 0
+        val gains = mutableListOf<Int>()
+        val losses = mutableMapOf<String, MutableList<Int>>()
         val life = mutableMapOf<String, Int>()
         val poison = mutableMapOf<String, Int>()
         val commander = mutableMapOf<Pair<String, Int>, Int>()
         for (h in hits) {
             val a = byId[h.attackerId] ?: continue
             val s = stats[a.id]
-            if (lifelink(a, s)) gain += h.toPlayer + h.toBlockers
+            // Each creature with lifelink is its own gain (CR 120.3f): Archangel of Thune triggers for each.
+            if (lifelink(a, s) && h.toPlayer + h.toBlockers > 0) gains += Replacements.lifeGain(state, h.toPlayer + h.toBlockers).first
             val d = h.defenderId ?: continue
             if (h.toPlayer <= 0) continue
-            if (infect(a, s)) poison[d] = (poison[d] ?: 0) + h.toPlayer else life[d] = (life[d] ?: 0) + h.toPlayer
+            if (infect(a, s)) poison[d] = (poison[d] ?: 0) + h.toPlayer
+            else {
+                life[d] = (life[d] ?: 0) + h.toPlayer
+                losses.getOrPut(d) { mutableListOf() } += -h.toPlayer
+            }
             toxic(a, s).takeIf { it > 0 }?.let { poison[d] = (poison[d] ?: 0) + it }
             if (a.isCommander && a.original == null) commander[d to a.commanderIndex] = (commander[d to a.commanderIndex] ?: 0) + h.toPlayer
         }
-        // "If you would gain life, you gain twice that much" (CR 614.1).
-        gain = Replacements.lifeGain(state, gain).first
-        return state.copy(players = state.players.map { p ->
+        // "If you would gain life, you gain twice that much" (CR 614.1): done for each gain above.
+        val gain = gains.sum()
+        val parts = state.lifeParts.toMutableMap()
+        losses.forEach { (id, l) -> parts[id] = parts[id].orEmpty() + l }
+        if (gains.isNotEmpty()) parts[me.id] = parts[me.id].orEmpty() + gains
+        return state.copy(lifeParts = parts, players = state.players.map { p ->
             var q = p
             life[p.id]?.let { q = q.copy(life = q.life - it) }
             poison[p.id]?.let { q = q.copy(poison = q.poison + it) }
@@ -769,6 +831,8 @@ object Combat {
         /** Commander damage you take, by the attacking player's id. */
         val commander: Map<String, Int>,
         val gained: Int,
+        /** [gained] as its separate gains, one for each of your blockers with lifelink (CR 120.3f). */
+        val gains: List<Int>,
         /** Life the attackers' controllers gain (lifelink), by player id. */
         val theirGain: Map<String, Int>,
         val myDead: List<Permanent>,
@@ -778,6 +842,7 @@ object Combat {
     /** Why [blocker] can't block [attacker] (tapped, flying, "can't block"), or null if it can. */
     fun cantBlock(blocker: Permanent, stats: Stats?, attacker: Incoming): String? = when {
         !blocker.isCreature -> "not a creature"
+        blocker.theirs -> "not yours"
         blocker.tapped -> "tapped"
         Regex("""\b(this creature|${Regex.escape(blocker.name.substringBefore(','))}) can't block\b""", RegexOption.IGNORE_CASE).containsMatchIn(blocker.oracleText.orEmpty()) -> "can't block"
         attacker.has("Flying") && !has(blocker, stats, "Flying") && !has(blocker, stats, "Reach") -> "needs flying or reach"
@@ -826,7 +891,7 @@ object Combat {
         val toYou = mutableMapOf<String, Int>()
         var damage = 0
         var poison = 0
-        var gained = 0
+        val gains = mutableListOf<Int>()
         val commander = mutableMapOf<String, Int>()
         val theirGain = mutableMapOf<String, Int>()
 
@@ -877,7 +942,8 @@ object Combat {
                     if (n <= 0) continue
                     attackerDamage[a.id] = (attackerDamage[a.id] ?: 0) + n
                     if (deathtouch(b, stats[id])) attackerTouched += a.id
-                    if (lifelink(b, stats[id])) gained += n
+                    // One gain for each blocker with lifelink in each damage step.
+                    if (lifelink(b, stats[id])) gains += n
                 }
             }
             blockerIds.values.flatten().distinct().mapNotNull { mine[it] }.filter { it.id !in deadMine && dies(it) }.forEach { deadMine += it.id }
@@ -887,9 +953,14 @@ object Combat {
             }.forEach { deadTheirs += it.id }
         }
 
-        gained = Replacements.lifeGain(state, gained).first
+        // Each blocker's lifelink on its own, with "if you would gain life" for each.
+        val myGains = gains.filter { it > 0 }.map { Replacements.lifeGain(state, it).first }
+        val gained = myGains.sum()
         val me = state.me
+        // Each attacker that hit you is its own loss ("whenever you lose life").
+        val myLosses = incoming.filter { !it.has("Infect") }.mapNotNull { a -> toYou[a.id]?.takeIf { it > 0 }?.let { -it } }
         val after = state.copy(
+            lifeParts = if (me == null || myLosses.isEmpty()) state.lifeParts else state.lifeParts + (me.id to state.lifeParts[me.id].orEmpty() + myLosses),
             battlefield = state.battlefield.map { p ->
                 val d = damageOn[p.id] ?: return@map p
                 // Deathtouch: any damage is lethal, so it's marked as lethal.
@@ -921,6 +992,7 @@ object Combat {
             poison = poison,
             commander = commander,
             gained = gained,
+            gains = myGains,
             theirGain = theirGain,
             myDead = deadMine.mapNotNull { mine[it] },
             theirDead = incoming.filter { it.id in deadTheirs },

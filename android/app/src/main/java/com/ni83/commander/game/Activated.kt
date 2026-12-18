@@ -413,8 +413,8 @@ object Activated {
             val plan = ScriptEffects.plan(node, face, ScriptContext(st, source), desc)
             val parts = plan.actions.map { e ->
                 when {
-                    e.kind == EtbKind.PUMP && (e.who == EtbWho.SOURCE || e.who == EtbWho.TARGET) -> AbilityPart(PartKind.PUMP, e.who, e.amount, e.toughness, untilNextTurn = e.untilNextTurn)
-                    e.kind == EtbKind.KEYWORDS && !e.shared && (e.who == EtbWho.SOURCE || e.who == EtbWho.TARGET) -> AbilityPart(PartKind.KEYWORDS, e.who, keywords = e.keywords, untilNextTurn = e.untilNextTurn)
+                    e.kind == EtbKind.PUMP && e.cardFilter == null && (e.who == EtbWho.SOURCE || e.who == EtbWho.TARGET) -> AbilityPart(PartKind.PUMP, e.who, e.amount, e.toughness, untilNextTurn = e.untilNextTurn)
+                    e.kind == EtbKind.KEYWORDS && e.cardFilter == null && !e.shared && (e.who == EtbWho.SOURCE || e.who == EtbWho.TARGET) -> AbilityPart(PartKind.KEYWORDS, e.who, keywords = e.keywords, untilNextTurn = e.untilNextTurn)
                     else -> AbilityPart(PartKind.ETB, e.who, etb = e)
                 }
             }
@@ -543,8 +543,12 @@ object Activated {
                 }
             }
         }
-        // Pumps are read above (with "target creature" picks); the rest, untapping included, comes from the trigger reader.
-        Etb.actions(effect, p, ownTrigger = true).filter { it.kind != EtbKind.PUMP }.forEach { a -> parts += AbilityPart(PartKind.ETB, a.who, etb = a) }
+        // Pumps and keywords are read above (with "target creature" picks); the rest, untapping included, and those
+        // above couldn't ("Target Elf gets +1/+1", "Zombies you control gain menace"), come from the trigger reader.
+        val pumped = parts.any { it.kind == PartKind.PUMP }
+        val gave = parts.any { it.kind == PartKind.KEYWORDS || it.kind == PartKind.CHOOSE_KEYWORD }
+        Etb.actions(effect, p, ownTrigger = true).filter { (it.kind != EtbKind.PUMP || !pumped) && (it.kind != EtbKind.KEYWORDS || !gave) }
+            .forEach { a -> parts += AbilityPart(PartKind.ETB, a.who, etb = a) }
         return parts
     }
 
@@ -649,7 +653,7 @@ object Activated {
                 PartKind.ETB -> {
                     val e = withX(part.etb ?: continue, act)
                     // Returned to hand or exiled: the screen moves it, with its leave triggers.
-                    if (e.kind == EtbKind.MOVE) continue
+                    if (e.kind == EtbKind.MOVE || e.kind == EtbKind.MELD) continue
                     val trigger = EtbTrigger(source = st.battlefield.firstOrNull { it.id == sourceId }?.name ?: "", sourceId = sourceId, text = a.text)
                     val picked = when {
                         Etb.needsOpponent(e) -> act.opponentId

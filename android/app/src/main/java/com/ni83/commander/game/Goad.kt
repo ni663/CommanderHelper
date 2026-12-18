@@ -34,6 +34,6 @@ object Goad {
     fun unmet(state: GameState): List<Permanent> {
         if (!state.isMyTurn) return emptyList()
         val stats = StaticEffects.compute(state)
-        return state.battlefield.filter { it.goadedBy.isNotEmpty() && !it.attackedThisTurn && Combat.whyNot(it, stats[it.id]) == null }
+        return state.battlefield.filter { it.goadedBy.isNotEmpty() && !it.attackedThisTurn && Combat.whyNot(it, stats[it.id], state) == null }
     }
 }

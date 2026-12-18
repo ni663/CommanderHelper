@@ -246,6 +246,12 @@ data class GameState(
     val lifeLog: List<LifeEntry> = emptyList(),
     /** Counts every life change ever logged, so new ones are found even once the log is full. */
     val lifeSeq: Long = 0,
+    /**
+     * The separate life changes in the change being made, by player ("two creatures with lifelink"
+     * are two gains, CR 120.3f): each triggers "whenever you gain life" on its own. Logged into
+     * [LifeEntry.parts] and cleared by [LifeHistory.record].
+     */
+    val lifeParts: Map<String, List<Int>> = emptyMap(),
     /** The deck's lines the AI read (the rules check), so they trigger like the rest. */
     val learned: List<LearnedLine> = emptyList(),
     /** How you want lines handled ([LinePrefs]): who reads them and what happens when they fire. */
@@ -292,6 +298,8 @@ data class DelayedReturn(
     val addColors: List<String> = emptyList(),
     /** It comes back with its other face up. */
     val transformed: Boolean = false,
+    /** An Aura coming back attached to the creature with this name (Gift of Immortality). */
+    val attachTo: String? = null,
 )
 
 /** One change to a player's life total: how much, what it became, and when. */
@@ -308,6 +316,8 @@ data class LifeEntry(
     val seq: Long = 0,
     /** What did it: the game log line for the change ("Blood Artist: ...", "Combat: 7 to Bob"). */
     val reason: String? = null,
+    /** The separate gains or losses it was made of (two lifelinkers: two gains); empty for one. */
+    val parts: List<Int> = emptyList(),
 )
 
 /** A card in your graveyard, exile, command zone, or known hand. */

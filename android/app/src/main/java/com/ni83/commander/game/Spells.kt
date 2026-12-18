@@ -286,6 +286,34 @@ object Spells {
             // A spell isn't a creature: "that creature explores" (the one it returned) stays yours.
             .filter { it.kind in effectKinds && !(it.kind == EtbKind.EXPLORE && it.who == EtbWho.SOURCE) }
 
+    private val chooseHeader = Regex("""choose (one|two|three|one or both|one or more|any number)(?: or more)?\s*[—-]+\s*$""", RegexOption.IGNORE_CASE)
+
+    /** "Choose one —", "Choose one or both —": a modal spell's header line. */
+    fun isModeHeader(line: String): Boolean = chooseHeader.containsMatchIn(line)
+
+    /**
+     * A modal spell ("Choose one —" and its bullets) as modes to pick from, each with what the app
+     * can do for it (a mode it can't, like drawing cards, is yours). [times]: storm copies and the
+     * like, each picking again. Null for a spell without modes.
+     */
+    fun modal(name: String, text: String?, card: Permanent, times: Int): EtbTrigger? {
+        val lines = text.orEmpty().split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        val at = lines.indexOfFirst { chooseHeader.containsMatchIn(it) }
+        if (at < 0) return null
+        val bullets = lines.drop(at + 1).takeWhile { it.startsWith("•") }.map { it.removePrefix("•").trim() }
+        if (bullets.size < 2) return null
+        val modes = bullets.map { b -> EtbMode(b, effects(b, card)) }
+        val pick = when (chooseHeader.find(lines[at])!!.groupValues[1].lowercase()) {
+            "two" -> 2
+            "three" -> 3
+            "one or both", "one or more", "any number" -> modes.size
+            else -> 1
+        }
+        // More to the card than its modes (escalate, spree, an extra line): the effects as they are.
+        if ((lines.take(at) + lines.drop(at + 1 + bullets.size)).any { l -> effects(l, card).isNotEmpty() }) return null
+        return EtbTrigger(name, null, text.orEmpty(), modes = modes, pick = pick, times = times * pick)
+    }
+
     /** "Storm": copied once for each spell cast before it this turn. */
     fun hasStorm(text: String?): Boolean = text.orEmpty().lines().any { it.trim().replace(Regex("""\s*\(.*\)$"""), "").equals("Storm", true) }
 

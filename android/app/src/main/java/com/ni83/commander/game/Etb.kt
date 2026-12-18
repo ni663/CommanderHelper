@@ -30,7 +30,7 @@ enum class EtbWho {
     NONE,
 }
 
-enum class EtbKind { COUNTERS, DOUBLE_COUNTERS, TOKENS, GAIN_LIFE, LOSE_LIFE, OPPONENTS_LOSE, DAMAGE_OPPONENT, PROLIFERATE, MONARCH, INITIATIVE, HASTE, COPY, MANA, SACRIFICE_TEMPORARY, RETURN_WITH_COUNTER, PUMP, ANIMATE, PUT_CARD, SET_LIFE, PLAYER_COUNTER, WIN_GAME, LOSE_GAME, SACRIFICE_SELF, AMASS, INCUBATE, SACRIFICE, KEYWORDS, COUNT_RESOLUTION, TRANSFORM, EMBLEM, DISCOVER, RETURN_CARD, TAP, UNTAP, EXPLORE, GAIN_ABILITY, MOVE }
+enum class EtbKind { COUNTERS, DOUBLE_COUNTERS, TOKENS, GAIN_LIFE, LOSE_LIFE, OPPONENTS_LOSE, DAMAGE_OPPONENT, PROLIFERATE, MONARCH, INITIATIVE, HASTE, COPY, MANA, SACRIFICE_TEMPORARY, RETURN_WITH_COUNTER, PUMP, ANIMATE, PUT_CARD, SET_LIFE, PLAYER_COUNTER, WIN_GAME, LOSE_GAME, SACRIFICE_SELF, AMASS, INCUBATE, SACRIFICE, KEYWORDS, COUNT_RESOLUTION, TRANSFORM, EMBLEM, DISCOVER, RETURN_CARD, TAP, UNTAP, EXPLORE, GAIN_ABILITY, MOVE, MELD }
 
 data class EtbAction(
     val kind: EtbKind,
@@ -74,6 +74,9 @@ data class EtbAction(
     val cascade: Boolean = false,
     /** RETURN_CARD: where the card that left comes back to ("hand" or "battlefield"). */
     val toZone: String? = null,
+    /** RETURN_CARD: "attached to that creature" (Gift of Immortality): it comes back on the creature named [attachTo]. */
+    val attachToSubject: Boolean = false,
+    val attachTo: String? = null,
     /** RETURN_CARD: "at the beginning of the next end step", not now. */
     val later: Boolean = false,
     /** PUT_CARD and RETURN_CARD: "That creature is a black Zombie in addition to its other colors and types". */
@@ -135,7 +138,8 @@ data class EtbTrigger(
     val trace: List<String> = emptyList(),
 ) {
     val makesCopy: Boolean get() = Copies.isCopyText(text)
-    val canApply: Boolean get() = actions.isNotEmpty() || modes.any { it.actions.isNotEmpty() }
+    /** Something the app does for it (counting a resolution alone isn't). */
+    val canApply: Boolean get() = actions.any { it.kind != EtbKind.COUNT_RESOLUTION } || modes.any { it.actions.isNotEmpty() }
 }
 
 object Etb {
@@ -165,6 +169,9 @@ object Etb {
     private val discover = Regex("""\bdiscover (\d+|x)\b""", RegexOption.IGNORE_CASE)
 
     /** "When you cast this spell, cascade" (the keyword written out by [KeywordRules]). */
+    /** Proliferate as something to do, not "whenever you proliferate" or "if you would proliferate". */
+    private val meldText = Regex("""exile them, then meld them into""", RegexOption.IGNORE_CASE)
+    private val proliferateWord = Regex("""(?<!you |would )\bproliferate\b""", RegexOption.IGNORE_CASE)
     private val cascadeAction = Regex("""^cascade\.?$""", RegexOption.IGNORE_CASE)
 
     private val castThis = Regex("""^When you cast this spell\b""", RegexOption.IGNORE_CASE)
@@ -595,6 +602,11 @@ object Etb {
     )
     /** "Exile it, then return it to the battlefield": a flicker, not a card coming back from the graveyard. */
     private val flicker = Regex("""\bexile\b""", RegexOption.IGNORE_CASE)
+    private val targetCard = Regex("""\btarget [^.]*\bcard\b""", RegexOption.IGNORE_CASE)
+    private val diesThisTurn = Regex("""\bwhen [^,.]* dies this turn\b""", RegexOption.IGNORE_CASE)
+    private val attachedReturn = Regex("""\battached to (?:that creature|it|that permanent)\b""", RegexOption.IGNORE_CASE)
+    /** "Return Gift of Immortality to the battlefield attached to that creature at the beginning of the next end step". */
+    private val auraComesBack = Regex("""\breturn (?:[A-Z][\w',-]*(?: [A-Z][\w',-]*)*|this aura|it) to the battlefield attached to (?:that creature|it)(?: at the beginning of the next end step)?""", RegexOption.IGNORE_CASE)
     private val nextEndStep = Regex("""\bat the beginning of the next end step\b""", RegexOption.IGNORE_CASE)
     private val returnCounter = Regex("""\bwith (?:an additional |a |an )(\+1/\+1|-1/-1) counter""", RegexOption.IGNORE_CASE)
 
@@ -672,7 +684,7 @@ object Etb {
             w.startsWith("each other creature") -> EtbWho.EACH_OTHER_YOURS
             w.startsWith("each creature") -> EtbWho.EACH_YOURS
             targetCreature.containsMatchIn(w) -> EtbWho.TARGET
-            w == "that creature" -> if (ownTrigger) EtbWho.SOURCE else EtbWho.ENTERING
+            w == "that creature" || w == "that card" -> if (ownTrigger) EtbWho.SOURCE else EtbWho.ENTERING
             w == "it" -> if (ownTrigger) EtbWho.SOURCE else EtbWho.ENTERING
             w == "this creature" -> EtbWho.SOURCE
             isSelfWord(w, p) -> EtbWho.SOURCE
@@ -694,8 +706,45 @@ object Etb {
         """\b(other creatures you control|attacking creatures you control|creatures you control|each creature you control|those creatures|they|(?:up to one )?target (?:[a-z]+ )?creature(?: you control)?|this creature|it)\s+(?:gets? [+-]\w+/[+-]\w+ and\s+)?gains?\s+([a-z ,]+?)\s+until (end of turn|your next turn)""",
         RegexOption.IGNORE_CASE,
     )
+    /**
+     * A subject naming creature types, not just "creature": "target Zombie", "Elves you control",
+     * "other Zombie creatures you control", "each Warrior you control", "attacking Knights you control".
+     * The who, and the subtypes as [EtbAction.cardFilter] ("Zombie", "Cleric,Wizard"). Null: not one of these.
+     */
+    private fun typedSubject(printed: String): Pair<EtbWho, String>? {
+        val subject = printed.substringAfterLast(": ").trim()
+        typedTarget.find(subject)?.let { m ->
+            val types = Explore.subtypes(m.groupValues[2]) ?: return null
+            return (if (m.groupValues[1].isNotEmpty()) EtbWho.TARGET_ATTACKING else EtbWho.TARGET) to types
+        }
+        typedGroup.find(subject)?.let { m ->
+            val types = Explore.subtypes(m.groupValues[3])?.split(',')?.joinToString(",") { t -> t.split(' ').joinToString(" ") { singular(it) } } ?: return null
+            val other = m.groupValues[1].isNotEmpty()
+            val who = when {
+                m.groupValues[2].isNotEmpty() -> if (other) EtbWho.EACH_OTHER_ATTACKING else EtbWho.EACH_ATTACKING
+                other -> EtbWho.EACH_OTHER_YOURS
+                else -> EtbWho.EACH_YOURS
+            }
+            return who to types
+        }
+        return null
+    }
+    /** "Elves" is Elf, "Zombies" Zombie, "Allies" Ally; "Merfolk" stays. */
+    private fun singular(word: String): String = when {
+        word.equals("Allies", true) -> word.dropLast(3) + "y"
+        word.endsWith("ves") -> word.dropLast(3) + "f"
+        word.endsWith("xes") || word.endsWith("ches") || word.endsWith("shes") -> word.dropLast(2)
+        word.endsWith("s") && !word.endsWith("ss") -> word.dropLast(1)
+        else -> word
+    }
+    private val typedTarget = Regex("""^(?:another |up to one )?target (attacking )?((?:non-)?(?-i:[A-Z])[\w'-]*(?:(?:,? or |, )(?-i:[A-Z])[\w'-]*)*)(?: creature)?(?: you control)?$""", RegexOption.IGNORE_CASE)
+    private val typedGroup = Regex("""^(?:each )?(other )?(attacking )?((?:non-)?(?-i:[A-Z])[\w'-]*(?:(?:,? and |,? or |, )(?-i:[A-Z])[\w'-]*)*)(?: creatures?)? you control$""", RegexOption.IGNORE_CASE)
+    /** "Spirits you control gain flying until end of turn": [gains] with a [typedSubject]. */
+    private val typedGains = Regex("""\b((?:each |other |attacking |another |up to one )*(?:target )?(?:non-)?(?-i:[A-Z])[\w'-]*(?:(?:,? and |,? or |, )(?-i:[A-Z])[\w'-]*)*(?: creatures?)?(?: you control)?)\s+(?:gets? [+-]\w+/[+-]\w+ and\s+)?gains?\s+([a-z ,]+?)\s+until (end of turn|your next turn)""", RegexOption.IGNORE_CASE)
+
     private val pumpAndGain = Regex("""\bgets? [+-]\w+/[+-]\w+ and gains? ([a-z ,]+?) until (end of turn|your next turn)""", RegexOption.IGNORE_CASE)
     private val ptChange = Regex("""[+-]\d+/[+-]\d+""")
+    private val anyTarget = Regex("""(?:another |up to one )?target [a-z]+""")
     private val manyOf = Regex("""^(?:each |other |attacking )*creatures?\b""")
     private val someOnly = Regex("""\b(?:with|without|of the chosen|that are|that aren't|attacking that player)\b""")
     private val sharedIf = Regex("""^\s*if (?:a|another) creature you control has ([a-z ]+)""", RegexOption.IGNORE_CASE)
@@ -709,13 +758,19 @@ object Etb {
      */
     private fun keywordGrant(printed: String, p: Permanent, ownTrigger: Boolean, earlier: List<EtbAction>): EtbAction? {
         val effect = durationLast(printed)
-        val m = gains.find(effect) ?: return pumpAndGain.find(effect)?.let { pg ->
+        val m = gains.find(effect) ?: return typedGains.find(effect)?.let { tg ->
+            // "Spirits you control gain flying": those of yours.
+            val (who, types) = typedSubject(tg.groupValues[1]) ?: return@let null
+            val keywords = Keywords.list(tg.groupValues[2])
+            if (keywords.isEmpty() || tg.groupValues[2].contains("choice", true) || tg.groupValues[2].contains(" if ", true)) null
+            else EtbAction(EtbKind.KEYWORDS, who, keywords = keywords.distinct(), cardFilter = types, untilNextTurn = tg.groupValues[3].endsWith("next turn", true))
+        } ?: pumpAndGain.find(effect)?.let { pg ->
             // "Baloth Woodcrasher gets +4/+4 and gains trample": the same one the pump is for.
             val nextTurn = pg.groupValues[2].endsWith("next turn", true)
             val pump = earlier.lastOrNull { it.kind == EtbKind.PUMP && it.untilNextTurn == nextTurn } ?: return null
             val keywords = Keywords.list(pg.groupValues[1])
             if (keywords.isEmpty() || pg.groupValues[1].contains("choice", true) || pg.groupValues[1].contains(" if ", true)) null
-            else EtbAction(EtbKind.KEYWORDS, pump.who, keywords = keywords.distinct(), untilNextTurn = nextTurn)
+            else EtbAction(EtbKind.KEYWORDS, pump.who, keywords = keywords.distinct(), cardFilter = pump.cardFilter, untilNextTurn = nextTurn)
         }
         val subject = m.groupValues[1].lowercase()
         val who = when {
@@ -905,11 +960,16 @@ object Etb {
         pumpText.findAll(lasting).forEach { m ->
             val subject = m.groupValues[1].trim().lowercase()
             val before = lasting.substring(0, m.range.first)
+            val typed = typedSubject(m.groupValues[1])
             val who = when {
                 // Another clause got caught in the subject ("creatures you control get +1/+1 and creatures your opponents control").
                 ptChange.containsMatchIn(subject) -> EtbWho.NONE
                 // "Creatures you control with flying", "of the chosen type": only some of them, left to you.
                 manyOf.containsMatchIn(subject) && someOnly.containsMatchIn(subject) -> EtbWho.NONE
+                // "Target Zombie", "Elves you control", "other attacking Knights you control".
+                typed != null -> typed.first
+                // "Target artifact gets +2/+2": only a creature has power, so any creature you pick.
+                anyTarget.matches(subject) -> EtbWho.TARGET
                 subject.startsWith("other attacking") -> EtbWho.EACH_OTHER_ATTACKING
                 subject.startsWith("attacking creatures") -> EtbWho.EACH_ATTACKING
                 subject.startsWith("each other creature you control") || subject.startsWith("other creatures you control") -> EtbWho.EACH_OTHER_YOURS
@@ -918,7 +978,7 @@ object Etb {
                 subject == "it" && targetCreature.containsMatchIn(before) && !before.contains("the target of", true) -> EtbWho.TARGET
                 else -> whoOf(m.groupValues[1], p, ownTrigger)
             }
-            if (who != EtbWho.NONE) out += EtbAction(EtbKind.PUMP, who, m.groupValues[2].toInt(), toughness = m.groupValues[3].toInt(), untilNextTurn = m.groupValues[4].endsWith("next turn", true))
+            if (who != EtbWho.NONE) out += EtbAction(EtbKind.PUMP, who, m.groupValues[2].toInt(), toughness = m.groupValues[3].toInt(), cardFilter = typed?.second, untilNextTurn = m.groupValues[4].endsWith("next turn", true))
         }
         if (!Copies.isCopyText(effect)) {
             // "a 0/1 Plant token for each land you control", "X 1/1 Goblins, where X is the number of Goblins you control",
@@ -1026,21 +1086,31 @@ object Etb {
         }
         // "Return it to its owner's hand at the beginning of the next end step" (The Scarab God), "return it to
         // the battlefield under your control" (Dread Slaver, Grave Betrayal): the card that left comes back.
-        returnIt.find(effect)?.let { m ->
-            if (flicker.containsMatchIn(effect.substring(0, m.range.first))) return@let
+        // Each "return" on its own: "return that card to the battlefield. Return Gift of Immortality to the battlefield
+        // attached to that creature at the beginning of the next end step" is one now and one later.
+        returnIt.findAll(effect).forEach { m ->
+            val before = effect.substring(0, m.range.first)
+            if (flicker.containsMatchIn(before)) return@forEach
+            // "Return target creature card ... If you gained life, return that card to the battlefield instead": the
+            // card it picked, not one that left; "When it dies this turn, return that card": a later trigger of its own.
+            if (m.groupValues[1].startsWith("that ", true) && (targetCard.containsMatchIn(before) || diesThisTurn.containsMatchIn(before))) return@forEach
             val who = whoOf(m.groupValues[1], p, ownTrigger)
-            if (who != EtbWho.SOURCE && who != EtbWho.ENTERING) return@let
+            if (who != EtbWho.SOURCE && who != EtbWho.ENTERING) return@forEach
+            if (out.any { it.kind == EtbKind.RETURN_CARD && it.who == who }) return@forEach
             val tail = m.groupValues[3]
             val counter = returnCounter.find(tail)
+            // "At the beginning of the next end step, return it": in its own sentence.
+            val sentence = effect.substring(effect.lastIndexOf('.', m.range.first).let { if (it < 0) 0 else it + 1 }, m.range.last + 1)
             out += EtbAction(
                 EtbKind.RETURN_CARD,
                 who,
                 amount = if (counter != null) 1 else 0,
                 counterType = counter?.let { counterType(it.groupValues[1]) } ?: Counters.PLUS,
                 toZone = if (m.groupValues[2].equals("the battlefield", true)) "battlefield" else "hand",
-                later = nextEndStep.containsMatchIn(effect),
+                later = nextEndStep.containsMatchIn(sentence),
                 enterTapped = tail.contains("tapped", true),
                 transformed = tail.contains("transformed", true),
+                attachToSubject = attachedReturn.containsMatchIn(tail),
             )
         }
         // "Untap Grimgrin", "untap target land", "tap target creature an opponent controls", "untap all creatures you control".
@@ -1068,12 +1138,19 @@ object Etb {
             out += EtbAction(EtbKind.SACRIFICE, EtbWho.TARGET, cardFilter = (if (m.groupValues[1].isNotBlank()) "another " else "") + what, many = true)
         }
         if (transformSelf(effect, p)) out += EtbAction(EtbKind.TRANSFORM, EtbWho.SOURCE)
+        // "If you both own and control X and a creature named Y, exile them, then meld them into Z": the screen melds them.
+        if (meldText.containsMatchIn(effect)) out += EtbAction(EtbKind.MELD, EtbWho.SOURCE)
         if (sacrificeSelf.containsMatchIn(effect)) {
             // In another card's trigger "sacrifice it" is the creature it's about ("whenever a creature you control attacks").
             out += if (!ownTrigger && sacrificeIt.containsMatchIn(effect)) EtbAction(EtbKind.SACRIFICE, EtbWho.ENTERING) else EtbAction(EtbKind.SACRIFICE_SELF)
         }
         keywordGrant(effect, p, ownTrigger, out)?.let { out += it }
-        if (effect.contains("proliferate", true)) out += EtbAction(EtbKind.PROLIFERATE)
+        if (proliferateWord.containsMatchIn(effect)) {
+            // "Proliferate twice", "proliferate, then proliferate again".
+            val times = Regex("""proliferate (twice|three times)""", RegexOption.IGNORE_CASE).find(effect)?.groupValues?.get(1)?.let { if (it.equals("twice", true)) 2 else 3 }
+                ?: (1 + Regex("""proliferate again""", RegexOption.IGNORE_CASE).findAll(effect).count())
+            out += EtbAction(EtbKind.PROLIFERATE, amount = times)
+        }
         // Discover N (CR 701.57) and cascade (CR 702.85): you exile until you hit a card; the app asks which one and casts it.
         discover.find(effect)?.let { m ->
             out += if (m.groupValues[1].equals("x", true)) EtbAction(EtbKind.DISCOVER, amount = 1, forEach = whereX ?: return@let)
@@ -1094,16 +1171,18 @@ object Etb {
     /** Words for a button: "Put 2 +1/+1 counters on Voracious Hydra". */
     fun label(a: EtbAction, trigger: EtbTrigger, entering: Permanent): String {
         val src = trigger.source
+        // "Zombies you control get +1/+1": the creature types a pump or keywords are for.
+        val kind = a.cardFilter?.takeIf { a.kind == EtbKind.PUMP || a.kind == EtbKind.KEYWORDS }?.let { Explore.subtypeWords(it) } ?: "creature"
         fun on(who: EtbWho) = when (who) {
             EtbWho.SOURCE -> src
             EtbWho.ENTERING -> entering.name
-            EtbWho.TARGET -> "a creature you pick"
-            EtbWho.EACH_YOURS -> "each creature you control"
-            EtbWho.EACH_OTHER_YOURS -> "each other creature you control"
-            EtbWho.EACH_ATTACKING -> "attacking creatures"
-            EtbWho.EACH_OTHER_ATTACKING -> "other attacking creatures"
-            EtbWho.TARGET_ATTACKING -> "an attacking creature you pick"
-            EtbWho.TARGET_OTHER_ATTACKING -> "another attacking creature you pick"
+            EtbWho.TARGET -> "a $kind you pick"
+            EtbWho.EACH_YOURS -> "each $kind you control"
+            EtbWho.EACH_OTHER_YOURS -> "each other $kind you control"
+            EtbWho.EACH_ATTACKING -> "each attacking $kind"
+            EtbWho.EACH_OTHER_ATTACKING -> "each other attacking $kind"
+            EtbWho.TARGET_ATTACKING -> "an attacking $kind you pick"
+            EtbWho.TARGET_OTHER_ATTACKING -> "another attacking $kind you pick"
             EtbWho.ATTACHED -> "the creature it's attached to"
             EtbWho.NONE -> "it"
         }
@@ -1142,9 +1221,10 @@ object Etb {
             EtbKind.AMASS -> "Amass ${a.counterType} ${a.amount}"
             EtbKind.COUNT_RESOLUTION -> "Count it"
             EtbKind.TRANSFORM -> "Transform $src" + if (a.nth > 0) " (on the ${ordinals[a.nth - 1]} time this turn)" else ""
+            EtbKind.MELD -> Faces.meldInfo(entering)?.let { (partner, into) -> "Meld $src and $partner into $into" } ?: "Meld"
             EtbKind.EMBLEM -> "Get an emblem: \"${a.emblem}\""
             EtbKind.KEYWORDS -> on(a.who).replaceFirstChar { it.uppercase() } +
-                (if (a.who == EtbWho.SOURCE || a.who == EtbWho.ENTERING || a.who == EtbWho.TARGET || a.who == EtbWho.TARGET_ATTACKING || on(a.who).startsWith("each ", true)) " gains " else " gain ") +
+                (if (a.who == EtbWho.NONE) " gain " else " gains ") +
                 a.keywords.joinToString(", ").lowercase() + (if (a.shared) " (each one a creature of yours has)" else "") + " " + Lasting.until(a.untilNextTurn)
             EtbKind.SACRIFICE -> if (a.who == EtbWho.ENTERING) "Sacrifice ${entering.name}" else (if (a.many) "Sacrifice any number: " else "") + "Sacrifice ${a.cardFilter?.let { f -> if (f.startsWith("another ")) "another " + f.removePrefix("another ") else "a $f" } ?: "one"}"
             EtbKind.INCUBATE -> "Incubate ${a.amount}"
@@ -1154,7 +1234,11 @@ object Etb {
                 "all" -> "Each player's life total becomes ${a.amount}"
                 else -> (if (trigger.playerId != null) "That player's" else "A player's") + " life total becomes ${a.amount}"
             }
-            EtbKind.PROLIFERATE -> "Proliferate"
+            EtbKind.PROLIFERATE -> "Proliferate" + when (a.amount) {
+                2 -> " twice"
+                1, 0 -> ""
+                else -> " ${a.amount} times"
+            }
             EtbKind.MONARCH -> "You become the monarch"
             EtbKind.INITIATIVE -> "You take the initiative"
             EtbKind.HASTE -> "$src gains haste"
@@ -1205,7 +1289,7 @@ object Etb {
             EtbKind.MANA -> "Add " + (if (a.manaChoices.isNotEmpty()) a.manaChoices.joinToString(" or ") { it.first } else manaLabel(a.mana)) +
                 (a.forEach?.let { " for each $it" } ?: "") + " to your pool"
             EtbKind.SACRIFICE_TEMPORARY -> "Sacrifice or exile them now"
-            EtbKind.PUMP -> "${on(a.who)} get${if (a.who == EtbWho.SOURCE || a.who == EtbWho.ENTERING || a.who == EtbWho.TARGET) "s" else ""} ${if (a.amount >= 0) "+" else ""}${a.amount}/${if (a.toughness >= 0) "+" else ""}${a.toughness} ${Lasting.until(a.untilNextTurn)}"
+            EtbKind.PUMP -> "${on(a.who).replaceFirstChar { it.uppercase() }} get${if (a.who == EtbWho.NONE) "" else "s"} ${if (a.amount >= 0) "+" else ""}${a.amount}/${if (a.toughness >= 0) "+" else ""}${a.toughness} ${Lasting.until(a.untilNextTurn)}"
             EtbKind.RETURN_WITH_COUNTER -> "Return $src with a ${if (a.counterType == Counters.MINUS) "-1/-1" else "+1/+1"} counter"
             EtbKind.ANIMATE -> a.animate?.describe(
                 when (a.who) {
@@ -1223,6 +1307,28 @@ object Etb {
 
     /** How many times [ability] on [sourceId] has resolved this turn. */
     fun resolutions(state: GameState, sourceId: String?, ability: String?): Int = state.resolvedThisTurn[resolutionKey(sourceId, ability)] ?: 0
+
+    private val onceEachTurn = Regex("""(?:this ability triggers|do this) only once each turn""", RegexOption.IGNORE_CASE)
+
+    /**
+     * "This ability triggers only once each turn" (Lathiel, Twilight Prophet's friends): counted as
+     * it resolves, and skipped with a note once it has, for this batch as well ([triggers] from
+     * several events at once, like two gains from two lifelinkers, offer it once).
+     */
+    fun oncePerTurn(state: GameState, triggers: List<EtbTrigger>): List<EtbTrigger> {
+        val seen = mutableMapOf<String, Int>()
+        return triggers.map { t ->
+            if (!onceEachTurn.containsMatchIn(t.text)) return@map t
+            // The script's own count when it has one; otherwise one for the printed line (a reminder's Done counts it).
+            val count = t.actions.firstOrNull { it.kind == EtbKind.COUNT_RESOLUTION && it.ability?.startsWith("limit:") == true }
+                ?: EtbAction(EtbKind.COUNT_RESOLUTION, ability = "limit:" + t.text.substringBefore('\n'))
+            val key = resolutionKey(t.sourceId, count.ability)
+            val used = resolutions(state, t.sourceId, count.ability) + (seen[key] ?: 0)
+            seen[key] = (seen[key] ?: 0) + 1
+            val counted = if (t.actions.any { it === count }) t else t.copy(actions = listOf(count) + t.actions)
+            if (used >= 1 && counted.skipped == null) counted.copy(skipped = "Only once each turn, and it already happened") else counted
+        }
+    }
 
     /** How many times this trigger's ability has resolved this turn (after its count). */
     fun resolutions(state: GameState, a: EtbAction, trigger: EtbTrigger): Int = state.resolvedThisTurn[resolutionKey(a, trigger)] ?: 0
@@ -1287,6 +1393,8 @@ object Etb {
         // "Target land gains ...": a kind of permanent (written lowercase); otherwise creatures of the subtypes named.
         a.kind == EtbKind.GAIN_ABILITY && a.cardFilter?.first()?.isLowerCase() == true -> state.battlefield.filter { cardFits(a.cardFilter, it.typeLine) }
         a.kind == EtbKind.EXPLORE || a.kind == EtbKind.GAIN_ABILITY -> Explore.fits(state, a, sourceId)
+        // "Target Zombie gets +2/+2": creatures of those types.
+        (a.kind == EtbKind.PUMP || a.kind == EtbKind.KEYWORDS) && a.cardFilter != null -> Explore.fits(state, a, sourceId)
         a.who == EtbWho.TARGET_ATTACKING -> state.battlefield.filter { it.attacking }
         a.who == EtbWho.TARGET_OTHER_ATTACKING -> state.battlefield.filter { it.attacking && it.id != sourceId }
         else -> state.battlefield.filter { it.isCreature }
@@ -1321,14 +1429,16 @@ object Etb {
     } ?: a.amount
 
     fun apply(state: GameState, a: EtbAction, trigger: EtbTrigger, enteringId: String, pickedId: String?): GameState {
+        fun typed(p: Permanent): Boolean = a.cardFilter == null || a.kind !in setOf(EtbKind.PUMP, EtbKind.KEYWORDS) || Explore.fitsFilter(p, a.cardFilter)
         fun targets(): List<String> = when (a.who) {
             EtbWho.SOURCE -> listOfNotNull(trigger.sourceId)
             EtbWho.ENTERING -> listOf(trigger.subjectId ?: enteringId)
             EtbWho.TARGET, EtbWho.TARGET_ATTACKING, EtbWho.TARGET_OTHER_ATTACKING -> listOfNotNull(pickedId)
-            EtbWho.EACH_YOURS -> state.battlefield.filter { it.isCreature }.map { it.id }
-            EtbWho.EACH_OTHER_YOURS -> state.battlefield.filter { it.isCreature && it.id != trigger.sourceId }.map { it.id }
-            EtbWho.EACH_ATTACKING -> state.battlefield.filter { it.attacking }.map { it.id }
-            EtbWho.EACH_OTHER_ATTACKING -> state.battlefield.filter { it.attacking && it.id != trigger.sourceId }.map { it.id }
+            // "Zombies you control": a pump or keywords for some creature types only.
+            EtbWho.EACH_YOURS -> state.battlefield.filter { it.isCreature && !it.theirs && typed(it) }.map { it.id }
+            EtbWho.EACH_OTHER_YOURS -> state.battlefield.filter { it.isCreature && !it.theirs && it.id != trigger.sourceId && typed(it) }.map { it.id }
+            EtbWho.EACH_ATTACKING -> state.battlefield.filter { it.attacking && typed(it) }.map { it.id }
+            EtbWho.EACH_OTHER_ATTACKING -> state.battlefield.filter { it.attacking && it.id != trigger.sourceId && typed(it) }.map { it.id }
             EtbWho.ATTACHED -> listOfNotNull(state.battlefield.firstOrNull { it.id == trigger.sourceId }?.attachedTo)
             EtbWho.NONE -> emptyList()
         }
@@ -1341,6 +1451,8 @@ object Etb {
                 state.copy(resolvedThisTurn = state.resolvedThisTurn + (key to (state.resolvedThisTurn[key] ?: 0) + 1))
             }
             EtbKind.TRANSFORM -> state.copy(battlefield = state.battlefield.map { if (it.id == trigger.sourceId) Faces.transform(it) else it })
+            // Melding looks up the melded card: the screen does it.
+            EtbKind.MELD -> state
             EtbKind.EMBLEM -> state.copy(emblems = state.emblems + Emblem(ownerId = me?.id ?: return state, name = trigger.source.substringBefore(','), text = a.emblem ?: return state))
             EtbKind.GAIN_ABILITY -> {
                 val ids = targets().toSet()
@@ -1463,7 +1575,23 @@ object Etb {
         val dies = listOf("ChangesZone", "ChangesZoneAll").map {
             ScriptEvent(it, typed, origin = "Battlefield", destination = "Graveyard", namedDestination = died.isCreature, anyDestination = false)
         }
-        return Learned.filterEngine(state, diesTriggers(board, typed.single(), count), "${died.name} died", dies).map { lastKnown(it, typed.single(), board) }
+        return Learned.filterEngine(state, diesTriggers(board, typed.single(), count), "${died.name} died", dies).map { auraBack(lastKnown(it, typed.single(), board), died) }
+    }
+
+    /**
+     * An Aura that comes back on the creature it was on (Gift of Immortality): its own return, at the
+     * next end step, attached to [died] by name (it comes back as a new permanent). Added to a script's
+     * reading too, which leaves that delayed part to you.
+     */
+    private fun auraBack(t: EtbTrigger, died: Permanent): EtbTrigger {
+        val withName = t.actions.map { if (it.kind == EtbKind.RETURN_CARD && it.attachToSubject) it.copy(attachTo = died.name) else it }
+        val needs = auraComesBack.find(t.text.substringBefore('\n'))
+        val has = withName.any { it.kind == EtbKind.RETURN_CARD && it.who == EtbWho.SOURCE }
+        val actions = if (needs != null && !has) withName + EtbAction(
+            EtbKind.RETURN_CARD, EtbWho.SOURCE, toZone = "battlefield", later = nextEndStep.containsMatchIn(needs.value),
+            attachToSubject = true, attachTo = died.name,
+        ) else withName
+        return if (actions == t.actions) t else t.copy(actions = actions, steps = if (needs != null) t.steps.filterNot { s -> s.contains(needs.value, true) } else t.steps)
     }
 
     /**
@@ -1521,6 +1649,8 @@ object Etb {
                 val shortName = src.name.substringBefore(',')
                 val mentionsSelf = head.contains("this creature", true) || head.contains(shortName, true)
                 val ok = when {
+                    // "When enchanted creature dies" (Gift of Immortality), "Whenever equipped creature dies": what it's on.
+                    attachedDies.containsMatchIn(head) -> src.attachedTo == died.id
                     line.startsWith("When ", true) -> own
                     !line.startsWith("Whenever", true) -> false
                     // "Whenever Blood Artist or another creature dies": itself, or another one.
@@ -1529,8 +1659,15 @@ object Etb {
                     else -> fits(head.replace(diesWord, "enters"), src, died)
                 }
                 if (!ok) continue
-                val effect = line.substringAfter(", ", "")
-                out += EtbTrigger(src.name, src.id, line, actions = actions(effect, src, ownTrigger = own), optional = effect.contains("you may", true), times = times)
+                // "When enchanted creature dies, its controller loses 2 life": on your creature, that's you.
+                val effect = line.substringAfter(", ", "").let { e ->
+                    if (!attachedDies.containsMatchIn(head) || died.theirs) e
+                    else e.replace(Regex("""\b(?:that creature's|its) controller (\w+)s\b""", RegexOption.IGNORE_CASE)) { "you " + it.groupValues[1] }
+                        .replace(Regex("""\b(?:that creature's|its) controller\b""", RegexOption.IGNORE_CASE), "you")
+                        .replace(Regex("""\btheir library\b""", RegexOption.IGNORE_CASE), "your library")
+                }
+                // About the creature that died ("return that card"), so a wipe's pile of them keeps each one's.
+                out += EtbTrigger(src.name, src.id, line, actions = actions(effect, src, ownTrigger = own), optional = effect.contains("you may", true), times = times, subjectId = died.id)
             }
         }
         // Undying and persist: back with a counter, if it didn't have one. Tokens can't come back.
@@ -1549,6 +1686,7 @@ object Etb {
         return out
     }
 
+    private val attachedDies = Regex("""^(?:when|whenever) (?:enchanted|equipped) (?:creature|permanent) dies""", RegexOption.IGNORE_CASE)
     private val leavesWord = Regex("""leaves? the battlefield""", RegexOption.IGNORE_CASE)
     private val toGraveyardWord = Regex("""(?:is|are) put into (?:a|your) graveyard from the battlefield""", RegexOption.IGNORE_CASE)
 
@@ -1650,6 +1788,8 @@ object Etb {
             addTypes = d.addTypes,
             addColors = d.addColors,
             transformed = d.transformed,
+            attachToSubject = d.attachTo != null,
+            attachTo = d.attachTo,
         )
         val trigger = EtbTrigger(source = d.source, sourceId = null, text = "", actions = listOf(action), subjectId = d.cardId)
         trigger.copy(text = "At the beginning of the next end step: " + label(action, trigger, Permanent(id = d.cardId, name = d.name)))
@@ -1724,8 +1864,8 @@ object Etb {
     fun isSimple(t: EtbTrigger): Boolean {
         if (t.ask || t.skipped != null) return false
         if (t.forceAuto) return canDoAlone(t)
-        if (t.modes.isNotEmpty() || t.optional || t.makesCopy || t.actions.isEmpty() || t.steps.isNotEmpty()) return false
-        if (t.actions.any { needsCreature(it) || needsPlayer(it, t) || needsManaChoice(it) || needsPermanent(it) || it.kind == EtbKind.COPY || it.kind == EtbKind.PUT_CARD || it.kind == EtbKind.DISCOVER || it.kind == EtbKind.RETURN_CARD || it.kind == EtbKind.EXPLORE }) return false
+        if (t.modes.isNotEmpty() || t.optional || t.makesCopy || !t.canApply || t.steps.isNotEmpty()) return false
+        if (t.actions.any { needsCreature(it) || needsPlayer(it, t) || needsManaChoice(it) || needsPermanent(it) || it.kind == EtbKind.COPY || it.kind == EtbKind.PUT_CARD || it.kind == EtbKind.DISCOVER || it.kind == EtbKind.RETURN_CARD || it.kind == EtbKind.EXPLORE || it.kind == EtbKind.MELD }) return false
         if (t.actions.any { it.kind == EtbKind.SACRIFICE_TEMPORARY }) return true
         // The printed line only (not the AI's notes under it); a condition the board already checked isn't a reason to ask.
         val printed = t.text.substringBefore('\n')

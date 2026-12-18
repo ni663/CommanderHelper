@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ni83.commander.game.BoardWipe
+import com.ni83.commander.game.Etb
 import com.ni83.commander.game.GameState
 import com.ni83.commander.game.WipeKind
 import com.ni83.commander.game.WipeOutcome
@@ -110,6 +111,38 @@ fun WipeDialog(
                     }
                 }
 
+                // Its colors, for protection from a color in response (an opponent's wipe: pick them).
+                Text("Its color", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("white", "blue", "black", "red", "green").forEach { c ->
+                        FilterChip(
+                            selected = c in spec.colors,
+                            onClick = { spec = spec.copy(colors = if (c in spec.colors) spec.colors - c else spec.colors + c) },
+                            label = { Text(c.replaceFirstChar { it.uppercase() }) },
+                        )
+                    }
+                }
+
+                // Their boards aren't tracked: how many of their creatures it kills, for your death triggers.
+                if (spec.kills && spec.hitsCreatures) {
+                    HorizontalDivider()
+                    Text("Opponents' creatures", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Stepper("How many of theirs die", spec.theirDead, { n -> spec = spec.copy(theirDead = n.coerceIn(0, 99), theirTokens = spec.theirTokens.coerceAtMost(n.coerceIn(0, 99))) }, min = 0)
+                    if (spec.theirDead > 0 && spec.scope != WipeScope.TOKENS && spec.scope != WipeScope.NONTOKEN_CREATURES) {
+                        Stepper("Tokens among them", spec.theirTokens, { spec = spec.copy(theirTokens = it.coerceIn(0, spec.theirDead)) }, min = 0)
+                    }
+                    val preview = remember(state, spec.theirDead, spec.theirTokens, spec.scope) { runCatching { Etb.opponentsDied(state, spec.theirs()) }.getOrDefault(emptyList()) }
+                    Text(
+                        when {
+                            spec.theirDead == 0 -> "Count them in for Blood Artist and other \"whenever a creature dies\" cards."
+                            preview.isEmpty() -> "Nothing of yours triggers for them."
+                            else -> "Your triggers for them: " + preview.joinToString { it.source + if (it.times > 1) " ×${it.times}" else "" }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
                 HorizontalDivider()
                 Text("What happens", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 if (plan.isEmpty()) {
@@ -124,6 +157,33 @@ fun WipeDialog(
                         )
                     }
                 }
+                // What changes once it's done: a god whose devotion drops is only an enchantment again.
+                val after = remember(state, spec, plan) { runCatching { BoardWipe.afterNotes(state, spec, plan) }.getOrDefault(emptyList()) }
+                after.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+
+                // Before it resolves: sacrifice what's going anyway, draw, save something, pump.
+                val answers = remember(state, spec, plan) { runCatching { BoardWipe.responses(state, spec, plan) }.getOrDefault(emptyList()) }
+                if (answers.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("You could respond first", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    answers.forEach { r ->
+                        Text(
+                            (if (r.fromHand) "In hand: " else "") + r.source + ": " + r.why,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(r.text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                    }
+                    Text("Respond first holds the wipe while you do them; Resolve when you're done.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                // Protection and hexproof only stop damage and targeting.
+                if (spec.kind in setOf(WipeKind.DESTROY, WipeKind.EXILE, WipeKind.MINUS, WipeKind.MINUS_COUNTERS, WipeKind.BOUNCE, WipeKind.TUCK) && spec.scope != WipeScope.PICK) {
+                    Text(
+                        "Protection and hexproof don't stop it: it doesn't target or deal damage. Indestructible stops destroy only; phasing out or flickering stops anything.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 val commanders = plan.filter { it.permanent.isCommander && it.outcome in setOf(WipeOutcome.DIES, WipeOutcome.EXILED, WipeOutcome.TO_HAND, WipeOutcome.TO_LIBRARY) }
                 if (commanders.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -134,7 +194,8 @@ fun WipeDialog(
             }
         },
         confirmButton = {
-            val ready = plan.isNotEmpty() && (!sacrifice || picked.isNotEmpty())
+            // Theirs alone is enough ("each opponent sacrifices a creature" with none of yours hit).
+            val ready = spec.theirs().isNotEmpty() || (plan.isNotEmpty() && (!sacrifice || picked.isNotEmpty()))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { onHold(spec, picked, commandersHome) }, enabled = ready) { Text("Respond first") }
                 Button(onClick = { onWipe(spec, picked, commandersHome) }, enabled = ready) { Text("Resolve") }

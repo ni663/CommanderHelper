@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.ni83.commander.game.Animate
+import com.ni83.commander.game.BasicLands
 import com.ni83.commander.game.BoardEffects
 import com.ni83.commander.game.Choices
 import com.ni83.commander.game.ColorChanges
@@ -836,7 +837,8 @@ private data class BoardRow(val first: Permanent, val members: List<Permanent>) 
 }
 
 private fun groupKey(p: Permanent): String? =
-    if (!p.isToken || p.attachedTo != null) null
+    // Tokens, and basic lands (4 Swamps is one row; tapped ones are a row of their own).
+    if ((!p.isToken && BasicLands.of(p) == null) || p.attachedTo != null) null
     // Same name isn't enough: Wurmcoil's deathtouch and lifelink Wurms, attacking or sick ones, stay apart.
     else listOf(
         p.name, p.tapped, p.counters, p.tempPower, p.tempToughness, p.nextTurnPower, p.nextTurnToughness, p.keywordsAdded, p.keywordsTurn, p.keywordsNextTurn, p.keywordsRemoved, p.copyOf, p.typeLine,
@@ -883,6 +885,7 @@ fun BattlefieldView(
     onCombatDamage: () -> Unit = {},
     onBlock: () -> Unit = {},
     onTheirDeaths: () -> Unit = {},
+    onBasics: () -> Unit = {},
 ) {
     var filter by rememberSaveable { mutableStateOf(BoardFilter.ALL.name) }
     // Something of yours triggers when an opponent's creature dies (Blood Artist, Black Market): a button for it.
@@ -928,6 +931,7 @@ fun BattlefieldView(
                     Spacer(Modifier.width(6.dp))
                     if (watchesTheirs) FilterPill("Theirs died", selected = false) { onTheirDeaths() }
                     if (creatures.isNotEmpty()) FilterPill("Pump", selected = false) { onPump(PumpRequest(creatures.map { it.id }, all = true)) }
+                    FilterPill("Basics", selected = false) { onBasics() }
                 }
                 Surface(onClick = onAdd, shape = CircleShape, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(44.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, contentDescription = "Add a card or token") }
@@ -951,6 +955,8 @@ fun BattlefieldView(
                             else -> FilterPill("Attack", selected = false) { onAttack() }
                         }
                     }
+                    // Tap some of each basic at once.
+                    if (title == "Lands" && list.any { !it.tapped && BasicLands.of(it) != null }) FilterPill("Tap basics", selected = false) { onBasics() }
                 }
             }
             items(rowsOf(list, expanded), key = { it.first.id }) { row ->

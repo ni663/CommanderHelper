@@ -257,14 +257,25 @@ object GameRules {
     fun setFirst(state: GameState, playerId: String): GameState =
         if (state.players.any { it.id == playerId }) state.copy(firstPlayerId = playerId) else state
 
+    private val proliferateTwiceInstead = Regex("""if you would proliferate, proliferate twice instead""", RegexOption.IGNORE_CASE)
+
+    /** How many times [times] proliferates come to: each "If you would proliferate, proliferate twice instead" of yours doubles it (Tekuthal). */
+    fun proliferateTimes(state: GameState, times: Int): Int =
+        state.battlefield.filter { !it.theirs && proliferateTwiceInstead.containsMatchIn(it.oracleText.orEmpty()) }.fold(times.coerceAtLeast(1)) { n, _ -> n * 2 }
+
     /**
-     * What proliferate picks by default: every counter on your permanents except -1/-1,
+     * What proliferate picks by default: every counter on your permanents except -1/-1 and stun (an opponent's: those two),
      * your own energy, experience, and tickets, and opponents' poison and rad.
      */
     fun defaultProliferatePicks(state: GameState): Set<ProliferateTarget> =
         proliferateTargets(state).filter { t ->
             when (t) {
-                is ProliferateTarget.OnPermanent -> t.counterType != Counters.MINUS
+                // Yours get the good ones; an opponent's only -1/-1 and stun.
+                is ProliferateTarget.OnPermanent -> {
+                    val harmful = t.counterType == Counters.MINUS || t.counterType.equals("Stun", true)
+                    val theirs = state.battlefield.firstOrNull { it.id == t.permanentId }?.theirs == true
+                    if (theirs) harmful else !harmful
+                }
                 is ProliferateTarget.OnPlayer -> {
                     val player = state.players.firstOrNull { it.id == t.playerId }
                     val bad = t.kind == PlayerCounter.POISON || t.kind == PlayerCounter.RAD

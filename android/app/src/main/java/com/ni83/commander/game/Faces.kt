@@ -234,11 +234,49 @@ object Faces {
         return partner to into
     }
 
-    /** Your [p]'s meld partner on the battlefield, if you have it. */
+    /**
+     * The melded card from the card scripts ([ScriptBook]), for when it can't be looked up online:
+     * its stats and text are the other face of either half's script.
+     */
+    fun meldFace(halves: List<String>, result: String): CardFace? {
+        val face = halves.firstNotNullOfOrNull { ScriptBook.lookup(it)?.faces?.firstOrNull { f -> f.name.equals(result, true) } } ?: return null
+        val f = face.fields
+        val words = f["Types"].orEmpty().split(' ').filter { it.isNotBlank() }
+        val head = words.takeWhile { it in typeWords }
+        val tail = words.drop(head.size)
+        return CardFace(
+            name = face.name,
+            typeLine = head.joinToString(" ") + if (tail.isEmpty()) "" else " — " + tail.joinToString(" "),
+            oracleText = face.oracle.replace(Regex("""(?m)^\[([+−-]?[0-9X]+)\]:"""), "$1:").ifBlank { null },
+            power = f["PT"]?.substringBefore('/'),
+            toughness = f["PT"]?.substringAfter('/'),
+            loyalty = f["Loyalty"],
+            colors = f["Colors"]?.split(',')?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }.orEmpty(),
+        )
+    }
+
+    private val typeWords = setOf("Legendary", "Basic", "Snow", "World", "Artifact", "Creature", "Enchantment", "Land", "Planeswalker", "Battle", "Kindred", "Tribal")
+
+    /** Your [p]'s meld partner on the battlefield, if you have it (you own and control both). */
     fun meldPartner(state: GameState, p: Permanent): Permanent? {
         val (partner, _) = meldInfo(p) ?: return null
-        return state.battlefield.firstOrNull { it.id != p.id && !it.isToken && it.copyOf == null && (it.cardName ?: it.name).equals(partner, ignoreCase = true) }
+        return state.battlefield.firstOrNull { it.id != p.id && !it.isToken && !it.theirs && it.copyOf == null && (it.cardName ?: it.name).equals(partner, ignoreCase = true) }
     }
+
+    /**
+     * The other half for [p] on your battlefield and what they meld into, from either side: Gisela
+     * (whose text melds them) or Bruna ("Melds with Gisela, the Broken Blade."). Null if it's not there.
+     */
+    fun meldOther(state: GameState, p: Permanent): Pair<Permanent, String>? {
+        if (p.theirs) return null
+        meldInfo(p)?.let { (_, into) -> return meldPartner(state, p)?.let { it to into } }
+        val mine = p.cardName ?: p.name
+        return state.battlefield.firstOrNull { q -> q.id != p.id && !q.theirs && meldInfo(q)?.first.equals(mine, ignoreCase = true) }?.let { q -> q to meldInfo(q)!!.second }
+    }
+
+    /** "(Melds with Gisela, the Broken Blade.)": the card it melds with, for the half without the meld text. */
+    fun meldsWith(p: Permanent): String? =
+        Regex("""Melds with (.+?)\.\)""", RegexOption.IGNORE_CASE).find(p.oracleText.orEmpty())?.groupValues?.get(1)?.trim()
 
     /**
      * Exile both, then the melded card enters as one new permanent. When it leaves, both cards
@@ -267,6 +305,8 @@ object Faces {
                 loyalty = result.loyalty,
                 colors = result.colors.ifEmpty { (a.colors + b.colors).distinct() },
                 meldParts = parts,
+                // A new object: summoning sick (haste aside), CR 302.6.
+                sick = result.isCreature,
             ),
         )
         return st.copy(battlefield = st.battlefield + melded) to melded

@@ -15,16 +15,22 @@ object Explore {
     /**
      * The subtypes named in [words] ("Merfolk creature" is Merfolk; "Cleric, Rogue, or Wizard"),
      * comma-joined, or null for any creature. Capitalized words in a row are one ("Time Lord").
+     * "non-Human" is kept as "Non-Human": any creature that isn't one.
      */
     fun subtypes(words: String): String? =
-        words.split(Regex("""\s*,\s*|\s+(?:or|and)\s+""")).mapNotNull { part ->
+        words.replace(Regex("""\bnon-(?=[A-Z])"""), "Non-").split(Regex("""\s*,\s*|\s+(?:or|and)\s+""")).mapNotNull { part ->
             part.split(Regex("""\s+""")).filter { it.isNotEmpty() && it.first().isUpperCase() && it.lowercase() !in notSubtypes }
                 .joinToString(" ").ifBlank { null }
         }.distinct().joinToString(",").ifBlank { null }
 
-    /** A subtype filter for people: "Merfolk", "Cleric or Wizard", "Cleric, Rogue, or Wizard". */
+    /** A subtype filter for people: "Merfolk", "Cleric or Wizard", "Cleric, Rogue, or Wizard", "non-Human creature". */
     fun subtypeWords(filter: String): String {
         val list = filter.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            .map { alt ->
+                // "Vampire Non-Demon" reads "non-Demon Vampire"; "Non-Human" alone, "non-Human creature".
+                val (not, are) = alt.split(' ').partition { it.startsWith("Non-") }
+                (not.map { "non-" + it.removePrefix("Non-") } + are.ifEmpty { listOf("creature") }).joinToString(" ")
+            }
         return when (list.size) {
             0 -> "creature"
             1 -> list[0]
@@ -34,8 +40,13 @@ object Explore {
     }
 
     /** A creature with one of [filter]'s subtypes (all the words of "Time Lord"); any creature for null. */
-    private fun fitsFilter(p: Permanent, filter: String?): Boolean =
-        p.isCreature && (filter == null || filter.split(',').any { alt -> alt.trim().split(' ').all { StaticEffects.hasSubtype(p, it.lowercase()) } })
+    fun fitsFilter(p: Permanent, filter: String?): Boolean =
+        p.isCreature && (filter == null || filter.split(',').any { alt ->
+            alt.trim().split(' ').all { w ->
+                // "Non-Human": not one of those.
+                if (w.startsWith("Non-")) !StaticEffects.hasSubtype(p, w.removePrefix("Non-").lowercase()) else StaticEffects.hasSubtype(p, w.lowercase())
+            }
+        })
 
     /** The creatures a "target creature you control explores" can pick. */
     fun fits(state: GameState, a: EtbAction, sourceId: String?): List<Permanent> = state.battlefield.filter { p ->

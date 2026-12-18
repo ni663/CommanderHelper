@@ -13,11 +13,15 @@ object LifeHistory {
         val seq = after.lifeSeq + 1
         val added = after.players.mapNotNull { p ->
             val was = old[p.id] ?: return@mapNotNull null
-            if (was == p.life) null
-            else LifeEntry(playerId = p.id, round = after.turn, change = p.life - was, life = p.life, atMillis = now, activeId = before.activePlayer?.id, seq = seq, reason = reason)
+            if (was == p.life) return@mapNotNull null
+            val change = p.life - was
+            // Its separate parts, when they add up to it (nothing else changed that life total too).
+            val parts = after.lifeParts[p.id].orEmpty().filter { it != 0 }.takeIf { it.size > 1 && it.sum() == change }.orEmpty()
+            LifeEntry(playerId = p.id, round = after.turn, change = change, life = p.life, atMillis = now, activeId = before.activePlayer?.id, seq = seq, reason = reason, parts = parts)
         }
-        if (added.isEmpty()) return after
-        return after.copy(lifeLog = (after.lifeLog + added).takeLast(MAX_ENTRIES), lifeSeq = seq)
+        val cleared = if (after.lifeParts.isEmpty()) after else after.copy(lifeParts = emptyMap())
+        if (added.isEmpty()) return cleared
+        return cleared.copy(lifeLog = (after.lifeLog + added).takeLast(MAX_ENTRIES), lifeSeq = seq)
     }
 
     /** One player's game so far: where they started, where they are, everything lost and gained, and the biggest swings. */

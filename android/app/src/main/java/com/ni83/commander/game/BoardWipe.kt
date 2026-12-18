@@ -38,7 +38,28 @@ data class WipeSpec(
     val amount: Int = 1,
     /** The card doing it ("Wrath of God"), for the log. */
     val source: String = "",
-)
+    /**
+     * Opponents' creatures it kills, which the app doesn't track: how many, and how many of them
+     * are tokens. Your "whenever a creature dies" triggers come up for them too (Blood Artist).
+     */
+    val theirDead: Int = 0,
+    val theirTokens: Int = 0,
+    /** The colors of what's doing it ("white", "black"), for protection from a color. Empty: not known or colorless. */
+    val colors: List<String> = emptyList(),
+) {
+    /** Does it kill creatures it hits (destroy, sacrifice, -X/-X, counters, damage)? Exile and bounce don't. */
+    val kills: Boolean get() = kind in setOf(WipeKind.DESTROY, WipeKind.SACRIFICE, WipeKind.MINUS, WipeKind.MINUS_COUNTERS, WipeKind.DAMAGE)
+
+    /** Does it reach creatures at all? */
+    val hitsCreatures: Boolean get() = scope in setOf(WipeScope.CREATURES, WipeScope.NONTOKEN_CREATURES, WipeScope.TOKENS, WipeScope.NONLAND, WipeScope.ALL, WipeScope.PICK)
+
+    /** The opponents' creatures it kills, as stand-ins for your triggers. */
+    fun theirs(): List<Permanent> =
+        if (!kills || !hitsCreatures) emptyList()
+        else List(theirDead.coerceAtLeast(0)) { i -> Etb.theirCreature(token = scope == WipeScope.TOKENS || i < theirTokens.coerceAtMost(theirDead)) }.let { list ->
+            if (scope == WipeScope.NONTOKEN_CREATURES) list.map { it.copy(isToken = false, typeLine = "Creature") } else list
+        }
+}
 
 enum class WipeOutcome(val label: String) {
     DIES("Dies"),
@@ -52,6 +73,9 @@ enum class WipeOutcome(val label: String) {
 }
 
 data class WipeHit(val permanent: Permanent, val outcome: WipeOutcome, val note: String = "")
+
+/** Something you could do before a wipe resolves: [source] (on the battlefield or in your hand), what it does, and why it helps. */
+data class WipeResponse(val source: String, val text: String, val why: String, val fromHand: Boolean = false)
 
 object BoardWipe {
 
@@ -131,6 +155,86 @@ object BoardWipe {
      * survivors lose a shield counter or shrink. Returns the new state; triggers come from
      * [triggers] on the state from before.
      */
+    private val sorcerySpeed = Regex("""activate only as a sorcery|activate only during your turn""", RegexOption.IGNORE_CASE)
+    private val draws = Regex("""\bdraws? (?:a|one|two|three|\w+) cards?\b|\bdraw cards\b""", RegexOption.IGNORE_CASE)
+    private val dodges = Regex("""\b(?:phases? out|return (?:it|target [^.]*?|[^.]*? you control) to (?:its|their) owner's hand|exile (?:it|target [^.]*?|[^.]*?), then return)""", RegexOption.IGNORE_CASE)
+    private val indestructible = Regex("""\b(?:gains? [a-z ,]*?indestructible|regenerate)""", RegexOption.IGNORE_CASE)
+    private val hexproof = Regex("""\bgains? [a-z ,]*?(?:hexproof|shroud)""", RegexOption.IGNORE_CASE)
+    private val protectionChoice = Regex("""\bprotection from (?:the color of your choice|the colors? of your choice|a color of your choice|each color|everything|all colors)""", RegexOption.IGNORE_CASE)
+    private val protectionFrom = Regex("""\bprotection from (white|blue|black|red|green|colorless|multicolored)\b""", RegexOption.IGNORE_CASE)
+    private val pumps = Regex("""\bgets? \+\d+/\+\d+|\+1/\+1 counters?""", RegexOption.IGNORE_CASE)
+    private val manaAbility = Regex("""^\s*add \{|\badd (?:one|two|three|x) mana\b""", RegexOption.IGNORE_CASE)
+    private val flash = Regex("""(?m)^Flash\b""")
+
+    /**
+     * What you could do in response, before it resolves (CR 117.3): sacrifice what's about to die
+     * anyway, draw, protect something, or pump it (against damage or -X/-X), with an ability of
+     * something you have or an instant or flash card in your hand. Mana abilities and sorcery-speed
+     * ones are left out.
+     */
+    fun responses(state: GameState, spec: WipeSpec, hits: List<WipeHit>): List<WipeResponse> {
+        val goners = hits.filter { it.outcome == WipeOutcome.DIES || it.outcome == WipeOutcome.EXILED || it.outcome == WipeOutcome.TO_HAND || it.outcome == WipeOutcome.TO_LIBRARY }
+        val out = mutableListOf<WipeResponse>()
+        // Protection only stops damage and targeting (CR 702.16): a damage wipe from that color, or removal that targets.
+        // Hexproof only stops targeting. Indestructible (and regenerating) stops destroy and damage, not exile or -X/-X.
+        val targeted = spec.scope == WipeScope.PICK && spec.kind != WipeKind.SACRIFICE
+        val colorStops = spec.kind == WipeKind.DAMAGE || targeted
+        val colorWord = spec.colors.joinToString(" or ") { it.lowercase() }
+        fun saves(text: String): String? = when {
+            dodges.containsMatchIn(text) -> "save something"
+            indestructible.containsMatchIn(text) && spec.kind in setOf(WipeKind.DESTROY, WipeKind.DAMAGE) -> "save something (indestructible)"
+            protectionChoice.containsMatchIn(text) && colorStops ->
+                if (spec.colors.isEmpty()) "save something: protection from its color" else "save something: choose $colorWord"
+            protectionFrom.findAll(text).any { m -> m.groupValues[1].lowercase() in spec.colors.map { it.lowercase() } } && colorStops -> "save something (protection from $colorWord)"
+            hexproof.containsMatchIn(text) && targeted -> "save something (it can't be targeted)"
+            else -> null
+        }
+        fun why(text: String, sacrifices: Boolean): String? {
+            val reasons = buildList {
+                if (sacrifices && goners.isNotEmpty()) add("sacrifice what's going anyway, for value")
+                if (draws.containsMatchIn(text)) add("draw")
+                if (goners.isNotEmpty()) saves(text)?.let { add(it) }
+                if (pumps.containsMatchIn(text) && (spec.kind == WipeKind.DAMAGE || spec.kind == WipeKind.MINUS || spec.kind == WipeKind.MINUS_COUNTERS)) add("make one survive")
+            }
+            return reasons.takeIf { it.isNotEmpty() }?.joinToString(", ")
+        }
+        state.battlefield.filter { !it.theirs }.forEach { p ->
+            runCatching { Activated.abilities(p, state) }.getOrDefault(emptyList()).forEach { a ->
+                // Mana abilities don't answer anything, unless they sacrifice (Ashnod's Altar).
+                if ((manaAbility.containsMatchIn(a.effect) && a.cost.sacrifice == null) || sorcerySpeed.containsMatchIn(a.text) || a.isEquip) return@forEach
+                // A sacrifice that uses up something the wipe takes anyway: itself, or (a creature, a permanent) one of those.
+                val sac = a.cost.sacrifice
+                val usesGoner = sac != null && if (sac.self) goners.any { it.permanent.id == p.id }
+                    else goners.any { g -> sac.what.isBlank() || g.permanent.typeLine.contains(sac.what.split(' ').last().removeSuffix("s"), true) || sac.what.contains("permanent", true) }
+                why(a.effect, usesGoner)?.let { out += WipeResponse(p.name, a.text, it) }
+            }
+        }
+        state.hand.forEach { c ->
+            val instant = c.typeLine.contains("Instant", true) || flash.containsMatchIn(c.oracleText.orEmpty())
+            if (!instant) return@forEach
+            val text = c.oracleText.orEmpty()
+            val reason = why(text, Regex("""\bsacrifice\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)) ?: if (c.typeLine.contains("Instant", true)) "an instant you can cast now" else "flash: cast it after, to keep it"
+            out += WipeResponse(c.name, text.substringBefore('\n').take(140), reason, fromHand = true)
+        }
+        return out.distinctBy { it.source + "|" + it.text }
+    }
+
+    /**
+     * What changes on the board once it's done that it doesn't do itself: a god whose devotion
+     * drops goes back to being only an enchantment (or an artifact), CR 700.5 and its own text.
+     */
+    fun afterNotes(state: GameState, spec: WipeSpec, hits: List<WipeHit>): List<String> {
+        val after = TypeChanges.apply(apply(state, spec, hits, commandersHome = true))
+        return after.battlefield.mapNotNull { p ->
+            val was = state.battlefield.firstOrNull { it.id == p.id } ?: return@mapNotNull null
+            when {
+                was.isCreature && !p.isCreature -> "${p.name} stops being a creature after" + (p.notCreature?.let { ": $it" } ?: "") + "; it stays as ${p.typeLine.substringBefore('—').replace("Creature", "").replace(Regex("\\s+"), " ").trim().lowercase()}"
+                !was.isCreature && p.isCreature -> "${p.name} becomes a creature after"
+                else -> null
+            }
+        }
+    }
+
     fun apply(state: GameState, spec: WipeSpec, hits: List<WipeHit>, commandersHome: Boolean): GameState {
         var st = state
         if (spec.kind == WipeKind.MINUS_COUNTERS) st = putMinusCounters(st, hits.filter { it.permanent.isCreature }.map { it.permanent.id }, spec.amount)
@@ -177,7 +281,11 @@ object BoardWipe {
             if (died && p.isCreature) all += Etb.deathTriggers(before, p)
             all += Etb.leaveTriggers(before, p, toGraveyard = died)
         }
-        return all.groupBy { (it.sourceId ?: it.source) + "|" + it.text }.values.map { same ->
+        // The same ability for several is one trigger that many times, unless it's about the one that died
+        // ("return that card to the battlefield"): then each keeps its own.
+        return all.groupBy { t ->
+            (t.sourceId ?: t.source) + "|" + t.text + if (t.actions.any { it.who == EtbWho.ENTERING }) "|" + t.subjectId else ""
+        }.values.map { same ->
             same.first().copy(times = same.sumOf { it.times })
         }
     }
@@ -193,7 +301,8 @@ object BoardWipe {
             counts[WipeOutcome.SHRINKS]?.let { "$it shrank" },
             ((counts[WipeOutcome.SURVIVES_INDESTRUCTIBLE] ?: 0) + (counts[WipeOutcome.LOSES_SHIELD] ?: 0) + (counts[WipeOutcome.UNTOUCHED] ?: 0)).takeIf { it > 0 }?.let { "$it survived" },
         )
-        return (spec.source.ifBlank { "Board wipe" }) + ": " + parts.joinToString(", ").ifBlank { "nothing hit" }
+        val theirs = spec.theirs().size.takeIf { it > 0 }?.let { "; opponents' creatures died: $it" }.orEmpty()
+        return (spec.source.ifBlank { "Board wipe" }) + ": " + parts.joinToString(", ").ifBlank { "nothing of yours hit" } + theirs
     }
 
     // -----------------------------------------------------------------------
