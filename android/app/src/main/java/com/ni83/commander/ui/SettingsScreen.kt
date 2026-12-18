@@ -955,6 +955,9 @@ private fun Choice(
 @Suppress("SpellCheckingInspection")
 private object ReleaseNotes {
     val latest: List<Pair<String, List<String>>> = listOf(
+        "3.22.7" to listOf(
+            "Fixed: the release build closed when a game opened (the game screen's code was too big for the phone to load)",
+        ),
         "3.22.6" to listOf(
             "Fixed: the app could close when opening New game with a deck picked",
         ),
