@@ -1204,7 +1204,6 @@ fun GameScreen(
                     } else {
                         createTokens(spec, (counted?.value ?: e.amount).coerceAtLeast(1))
                     }
-                    Unit
                 }
                 EtbKind.PROLIFERATE -> proliferate(e.amount)
                 EtbKind.MELD -> meldFrom(p.id)

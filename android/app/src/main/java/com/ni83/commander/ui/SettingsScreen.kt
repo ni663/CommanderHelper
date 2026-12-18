@@ -955,6 +955,13 @@ private fun Choice(
 @Suppress("SpellCheckingInspection")
 private object ReleaseNotes {
     val latest: List<Pair<String, List<String>>> = listOf(
+        "3.22.6" to listOf(
+            "Fixed: the app could close when opening New game with a deck picked",
+        ),
+        "3.22.5" to listOf(
+            "Fixed: a crash when two cards' static abilities each counted what the other changed",
+            "If the app closes on its own, the next launch shows why, with Copy",
+        ),
         "3.22.4" to listOf(
             "Fixed: maybeboard and sideboard cards could count toward the deck (legality, card count, library)",
         ),

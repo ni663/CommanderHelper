@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -63,6 +64,7 @@ import com.ni83.commander.game.ColorIdentity
 import com.ni83.commander.game.GameRules
 import com.ni83.commander.game.PlayerCounters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -112,8 +114,6 @@ fun NewGameScreen(
     LaunchedEffect(Unit) {
         decks = container.decks.listDecks()
         if (selectedId != NO_DECK && decks.none { it.id == selectedId }) selectedId = decks.firstOrNull()?.id ?: NO_DECK
-        val index = decks.indexOfFirst { it.id == selectedId }
-        if (index > 0) rowState.scrollToItem(index)
         blurbs = withContext(Dispatchers.IO) {
             decks.associate { d ->
                 val profile = runCatching { container.deckNotes.profile(d) }.getOrNull()
@@ -128,6 +128,15 @@ fun NewGameScreen(
                 d.id to DeckBlurb(theme, container.deckNotes.guide(d.id) != null)
             }
         }
+    }
+
+    // Scroll to the picked deck once the row has laid its decks out: scrolling while the list was still
+    // being filled in crashed the app (opening New game with a deck past the first one picked).
+    LaunchedEffect(decks) {
+        val index = decks.indexOfFirst { it.id == selectedId }
+        if (index <= 0) return@LaunchedEffect
+        snapshotFlow { rowState.layoutInfo.totalItemsCount }.first { it > index }
+        rowState.scrollToItem(index)
     }
 
     val selectedDeck = decks.firstOrNull { it.id == selectedId }

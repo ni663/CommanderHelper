@@ -36,6 +36,7 @@ import com.ni83.commander.ui.AppIntro
 import com.ni83.commander.ui.AskAiScreen
 import com.ni83.commander.ui.CardScreen
 import com.ni83.commander.ui.CommanderTheme
+import com.ni83.commander.ui.CrashDialog
 import com.ni83.commander.ui.DeckScreen
 import com.ni83.commander.ui.DecksScreen
 import com.ni83.commander.ui.GameScreen
@@ -71,6 +72,7 @@ class MainActivity : ComponentActivity() {
             var introArt by remember { mutableStateOf<String?>(null) }
             var introStatus by remember { mutableStateOf("Loading your decks...") }
             var introLine by remember { mutableStateOf<IntroLine?>(null) }
+            var lastCrash by remember { mutableStateOf(CrashLog.read(this@MainActivity)) }
             LaunchedEffect(Unit) {
                 if (!showIntro) return@LaunchedEffect
                 val started = System.currentTimeMillis()
@@ -120,6 +122,13 @@ class MainActivity : ComponentActivity() {
                     AppNav(container)
                     AnimatedVisibility(visible = showIntro, enter = EnterTransition.None, exit = fadeOut(tween(450))) {
                         AppIntro(versionName, introArt, introStatus, introLine) { showIntro = false }
+                    }
+                    // The app closed on its own last time: show why, with Copy, once the intro is gone.
+                    if (!showIntro) lastCrash?.let { text ->
+                        CrashDialog(text) {
+                            CrashLog.clear(this@MainActivity)
+                            lastCrash = null
+                        }
                     }
                 }
             }

@@ -60,6 +60,8 @@ class CommanderApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // First, so a crash anywhere after this is saved and shown on the next launch.
+        CrashLog.install(this, runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty())
         container = AppContainer(this)
         // The rules engine reads each card's script (Forge) from the phone.
         ScriptBook.lookup = { name -> container.scripts.scriptByName(name) }

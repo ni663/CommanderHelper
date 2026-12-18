@@ -492,14 +492,26 @@ object StaticEffects {
     }
 
     /** Every continuous effect on the board, in timestamp order (the order their sources arrived). */
+    /** How deep [allEffects] is in itself: a count inside a static ability can look at the board's statics again. */
+    private val effectsDepth = ThreadLocal.withInitial { 0 }
+
     private fun allEffects(state: GameState): List<StaticEffect> {
-        val meId = state.me?.id
-        val emblems = state.emblems.filter { it.ownerId == meId }.map { Permanent(id = it.id, name = "Emblem: ${it.name}", oracleText = it.text) }
-        // Each card's text reading, with its script (Forge) taking over the abilities it reads in full and filling in the rest.
-        return (state.battlefield + emblems).flatMap { p ->
-            val read = effectsOf(p)
-            val scripted = ScriptStatics.continuous(state, p, read)
-            read.filterIndexed { i, _ -> i !in scripted.replaced } + scripted.effects
+        // Two statics that each count what the other changes (Sword of the Squeak counting base power 1 while an
+        // Aura sets base power) would look at each other forever: past a few levels, the board is read as printed.
+        val depth = effectsDepth.get() ?: 0
+        if (depth >= 3) return emptyList()
+        effectsDepth.set(depth + 1)
+        try {
+            val meId = state.me?.id
+            val emblems = state.emblems.filter { it.ownerId == meId }.map { Permanent(id = it.id, name = "Emblem: ${it.name}", oracleText = it.text) }
+            // Each card's text reading, with its script (Forge) taking over the abilities it reads in full and filling in the rest.
+            return (state.battlefield + emblems).flatMap { p ->
+                val read = effectsOf(p)
+                val scripted = ScriptStatics.continuous(state, p, read)
+                read.filterIndexed { i, _ -> i !in scripted.replaced } + scripted.effects
+            }
+        } finally {
+            effectsDepth.set(depth)
         }
     }
 

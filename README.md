@@ -244,6 +244,7 @@ In the app: **Settings** (gear on the deck list)
 
 ## Troubleshooting
 
+- **The app closes on its own**: the next launch shows what happened (the error and where), with **Copy**. Send that over.
 - **Deck import fails with HTTP 403**: Archidekt may be rejecting the app's User-Agent. Change `USER_AGENT` in `data/Core.kt`.
 - **Import works but cards or commanders look wrong**: Archidekt's API is undocumented. The raw response is saved in app storage at `files/archidekt_raw/<deckId>.json`. Grab it from Android Studio's Device Explorer and send it over for a parser fix.
 - **No commander shown**: the card must be in Archidekt's Commander category.
