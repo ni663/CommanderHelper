@@ -181,6 +181,8 @@ data class Permanent(
     val goadedBy: List<String> = emptyList(),
     /** It was declared as an attacker this turn (a goaded creature that hasn't is reminded before you pass). */
     val attackedThisTurn: Boolean = false,
+    /** Its echo came up at your upkeep already: echo is paid once (CR 702.30). */
+    val echoChecked: Boolean = false,
 ) {
     val plusCounters: Int get() = counters[Counters.PLUS] ?: 0
     val minusCounters: Int get() = counters[Counters.MINUS] ?: 0

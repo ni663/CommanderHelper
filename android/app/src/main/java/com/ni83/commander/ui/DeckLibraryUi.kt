@@ -45,35 +45,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ni83.commander.data.Deck
 import com.ni83.commander.data.DeckCard
+import com.ni83.commander.game.CardKind
+import com.ni83.commander.game.CardSort
 import com.ni83.commander.game.CastLater
 import com.ni83.commander.game.ExileKind
 import com.ni83.commander.game.GameState
+import com.ni83.commander.game.LibrarySort
 import com.ni83.commander.game.Spells
 import com.ni83.commander.game.XCost
 
 /** The card types the library filters by, in the order they're shown. */
-private enum class CardKind(val label: String) {
-    ALL("All"), CREATURE("Creatures"), PLANESWALKER("Planeswalkers"), INSTANT_SORCERY("Instants & sorceries"),
-    ARTIFACT("Artifacts"), ENCHANTMENT("Enchantments"), LAND("Lands"), OTHER("Other"),
-}
-
-/** How the library is sorted. */
-private enum class LibrarySort(val label: String) { TYPE("Type"), MANA_VALUE("Mana value"), NAME("Name") }
-
-/** A card's main kind, the way a deck list groups it (a creature land is a creature). */
-private fun kindOf(typeLine: String): CardKind {
-    val t = typeLine.substringBefore("//").lowercase()
-    return when {
-        "creature" in t -> CardKind.CREATURE
-        "planeswalker" in t -> CardKind.PLANESWALKER
-        "instant" in t || "sorcery" in t -> CardKind.INSTANT_SORCERY
-        "land" in t -> CardKind.LAND
-        "artifact" in t -> CardKind.ARTIFACT
-        "enchantment" in t -> CardKind.ENCHANTMENT
-        else -> CardKind.OTHER
-    }
-}
-
 /**
  * Every search word has to be somewhere on the card: its name, type line ("zombie", "legendary"),
  * rules text ("flying", "draw a card"), power and toughness ("3/3"), or mana value ("mv3").
@@ -89,7 +70,7 @@ private fun matches(card: DeckCard, words: List<String>): Boolean {
 
 /**
  * Your deck's library, to put a card into play: search by name, type, or rules text; filter by
- * card type (with counts); sort by type, mana value, or name. Tap a card to play it, hold to look
+ * card type (with counts); sort by type, category, mana value, or name, either way. Tap a card to play it, hold to look
  * at it first; the menu on each card has Ask, Milled, and Foretell / Plot / Suspend when they apply.
  * Cards already in play, in the graveyard, or in exile are left out (they're on the Zones tab).
  */
@@ -104,25 +85,27 @@ fun DeckLibrary(
     onExileLater: (DeckCard, ExileKind) -> Unit,
     onMill: (DeckCard) -> Unit,
     onAsk: (cardName: String) -> Unit,
+    /** How it's sorted (saved in Settings, shared with searching your library). */
+    sort: CardSort,
+    descending: Boolean,
+    onSort: (CardSort, Boolean) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(CardKind.ALL.name) }
-    var sort by rememberSaveable { mutableStateOf(LibrarySort.TYPE.name) }
     val available: (DeckCard) -> Boolean = { (used[it.name] ?: 0) < it.quantity }
     val all = remember(deck, used) {
         deck.commanders.filter(available).map { it to true } + deck.cards.filter(available).map { it to false }
     }
     val words = query.trim().lowercase().split(Regex("""\s+""")).filter { it.isNotBlank() }
     val found = all.filter { (card, _) -> matches(card, words) }
-    val counts = found.groupingBy { kindOf(it.first.typeLine) }.eachCount()
+    val counts = found.groupingBy { LibrarySort.kindOf(it.first.typeLine) }.eachCount()
     val picked = CardKind.valueOf(kind)
-    val shown = found.filter { picked == CardKind.ALL || kindOf(it.first.typeLine) == picked }.let { list ->
-        when (LibrarySort.valueOf(sort)) {
-            LibrarySort.TYPE -> list.sortedWith(compareBy<Pair<DeckCard, Boolean>>({ !it.second }, { kindOf(it.first.typeLine).ordinal }, { it.first.cmc }, { it.first.name }))
-            LibrarySort.MANA_VALUE -> list.sortedWith(compareBy<Pair<DeckCard, Boolean>>({ !it.second }, { it.first.cmc }, { it.first.name }))
-            LibrarySort.NAME -> list.sortedWith(compareBy<Pair<DeckCard, Boolean>>({ !it.second }, { it.first.name }))
-        }
+    // Commanders first, then the rest the way you sorted them.
+    val shown = found.filter { picked == CardKind.ALL || LibrarySort.kindOf(it.first.typeLine) == picked }.let { list ->
+        list.filter { it.second } + LibrarySort.sort(list.filter { !it.second }, sort, descending) { it.first }
     }
+    // Headings for type (when showing every type) and category.
+    val headed = sort == CardSort.CATEGORY || (sort == CardSort.TYPE && picked == CardKind.ALL)
     val hidden = (deck.commanders + deck.cards).count { !available(it) }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -137,15 +120,13 @@ fun DeckLibrary(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        // Type and sort as two dropdowns on one line. Types list how many of each match; ones with none are left out.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val kinds = CardKind.entries.mapNotNull { k ->
-                val n = if (k == CardKind.ALL) found.size else counts[k] ?: 0
-                if (k != CardKind.ALL && n == 0 && picked != k) null else k.name to "${k.label} $n"
-            }
-            PickMenu("Show", kinds.firstOrNull { it.first == kind }?.second ?: picked.label, kinds, { kind = it }, Modifier.weight(1f))
-            PickMenu("Sort", LibrarySort.valueOf(sort).label, LibrarySort.entries.map { it.name to it.label }, { sort = it }, Modifier.weight(1f))
+        // Type, then sort and order, as dropdowns. Types list how many of each match; ones with none are left out.
+        val kinds = CardKind.entries.mapNotNull { k ->
+            val n = if (k == CardKind.ALL) found.size else counts[k] ?: 0
+            if (k != CardKind.ALL && n == 0 && picked != k) null else k.name to "${k.label} $n"
         }
+        PickMenu("Show", kinds.firstOrNull { it.first == kind }?.second ?: picked.label, kinds, { kind = it }, Modifier.fillMaxWidth())
+        SortMenus(sort, descending, onSort)
         Text(
             "${shown.size} card${if (shown.size == 1) "" else "s"} · tap to play, hold to look first" +
                 if (hidden > 0) " · $hidden in play, graveyard, or exile (Zones tab)" else "",
@@ -153,16 +134,15 @@ fun DeckLibrary(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            var lastKind: CardKind? = null
+            var lastHeader: String? = null
             shown.forEachIndexed { index, (card, isCommander) ->
-                val k = kindOf(card.typeLine)
-                // Type headers when sorted by type (commanders first, under their own).
-                if (LibrarySort.valueOf(sort) == LibrarySort.TYPE && picked == CardKind.ALL) {
-                    val header = if (isCommander) null else k
-                    if (header != null && header != lastKind) {
-                        item(key = "h_${header.name}") {
+                // Headings (commanders first, under none).
+                if (headed && !isCommander) {
+                    val header = LibrarySort.header(card, sort)
+                    if (header != null && header != lastHeader) {
+                        item(key = "h_$header") {
                             Text(
-                                "${header.label.uppercase()} · ${shown.count { !it.second && kindOf(it.first.typeLine) == header }}",
+                                "${header.uppercase()} · ${shown.count { !it.second && LibrarySort.header(it.first, sort) == header }}",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -170,7 +150,7 @@ fun DeckLibrary(
                             )
                         }
                     }
-                    if (header != null) lastKind = header
+                    lastHeader = header
                 }
                 item(key = "${if (isCommander) "c" else "d"}_${index}_${card.name}") {
                     LibraryRow(
@@ -193,9 +173,24 @@ fun DeckLibrary(
     }
 }
 
+/** Sort (type, category, mana value, name) and order (ascending, descending) as two dropdowns on one line. */
+@Composable
+fun SortMenus(sort: CardSort, descending: Boolean, onSort: (CardSort, Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PickMenu("Sort", sort.label, CardSort.entries.map { it.name to it.label }, { onSort(CardSort.valueOf(it), descending) }, Modifier.weight(1f))
+        PickMenu(
+            "Order",
+            if (descending) "Descending" else "Ascending",
+            listOf("asc" to "Ascending", "desc" to "Descending"),
+            { onSort(sort, it == "desc") },
+            Modifier.weight(1f),
+        )
+    }
+}
+
 /** A compact dropdown: "[label]: [value] ▾", opening a menu of [options] (id to text). */
 @Composable
-private fun PickMenu(label: String, value: String, options: List<Pair<String, String>>, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+fun PickMenu(label: String, value: String, options: List<Pair<String, String>>, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedButton(onClick = { open = true }, contentPadding = PaddingValues(start = 12.dp, end = 4.dp), modifier = Modifier.fillMaxWidth()) {

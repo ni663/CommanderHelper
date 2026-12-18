@@ -151,7 +151,7 @@ class DeckRepository(private val store: FileStore) {
     }
 
     private fun toDeck(dto: ArchidektDeckDto, id: Long): Deck {
-        val excluded = dto.categories.filter { !it.includedInDeck }.map { it.name }.toSet()
+        val excluded = DeckBoards.outOfDeck(dto.categories.associate { it.name to it.includedInDeck })
         // Archidekt marks the commander category as "premier"; also accept any category named like "Commander(s)".
         val premier = dto.categories.filter { it.isPremier || it.name.contains("commander", ignoreCase = true) }.map { it.name }.toSet() +
             dto.cards.flatMap { it.categories }.filter { it.contains("commander", ignoreCase = true) } + "Commander"
@@ -162,8 +162,8 @@ class DeckRepository(private val store: FileStore) {
         for (entry in dto.cards) {
             val oracle = entry.card.oracleCard
             if (oracle.name.isBlank()) continue
-            // Skip maybeboard / sideboard style categories.
-            if (entry.categories.isNotEmpty() && entry.categories.all { it in excluded }) continue
+            // Skip maybeboard / sideboard style categories (by the card's primary category).
+            if (DeckBoards.isOut(entry.categories, excluded)) continue
 
             val typeLine = buildString {
                 append((oracle.superTypes + oracle.types).joinToString(" "))
@@ -175,7 +175,7 @@ class DeckRepository(private val store: FileStore) {
             val card = DeckCard(
                 name = oracle.name,
                 quantity = entry.quantity.coerceAtLeast(1),
-                category = entry.categories.firstOrNull { it !in excluded } ?: "Uncategorized",
+                category = DeckBoards.categoryOf(entry.categories, excluded),
                 scryfallId = entry.card.uid,
                 manaCost = oracle.manaCost,
                 typeLine = typeLine,

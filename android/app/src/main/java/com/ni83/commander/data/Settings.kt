@@ -49,6 +49,9 @@ data class AppSettings(
     val manaEmpties: String = "step",
     /** Tapping a mana rock or land adds its mana to the pool. */
     val manaFromTaps: Boolean = true,
+    /** How your deck's cards are sorted in the library and when searching it (a CardSort name), and which way. */
+    val librarySort: String = "TYPE",
+    val librarySortDescending: Boolean = false,
     /** Show the Ask AI button on the game screen. */
     val showAskAi: Boolean = true,
     /** Ask AI answer length: "short", "normal", or "detailed". */

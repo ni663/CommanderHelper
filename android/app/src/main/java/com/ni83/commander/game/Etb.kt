@@ -239,6 +239,8 @@ object Etb {
                 if (n > 0) st = CounterRules.addAuto(st, permanentId, Counters.PLUS, n)
             }
         }
+        // "Enters tapped unless you control an Island or a Swamp": checked on the board.
+        st = EntersTapped.apply(st, permanentId)
         // Your other cards: "Each other non-Human creature you control enters with an additional
         // +1/+1 counter on it" (Grumgully, Renata, Metallic Mimic, Bramblewood Paragon, Master Biomancer).
         for (src in TriggerScanner.sources(st)) {
@@ -1743,7 +1745,15 @@ object Etb {
      */
     fun stepTriggers(state: GameState, step: Step): List<EtbTrigger> {
         val byName = TriggerScanner.sources(state).associateBy { it.name }
-        val out = TriggerScanner.remindersFor(state, step).map { r ->
+        // Attack, block, and combat damage triggers that combat itself brings up (Attack, Combat damage) come up
+        // once, for what actually happened: not again as the step begins. The ones combat doesn't catch stay here.
+        val caught = Combat.firedByCombat(state, step)
+        val out = TriggerScanner.remindersFor(state, step).filterNot { r ->
+            val name = r.source.replace(Regex("""\s*\(x\d+\)$"""), "")
+            // The same trigger: its condition ("Whenever Phage deals combat damage to a creature") as combat reads it.
+            val head = r.text.trim().substringBefore(", ").lowercase()
+            caught.any { (source, text) -> source == name && text.trim().substringBefore(", ").lowercase().startsWith(head) }
+        }.map { r ->
             val times = Regex("""\(x(\d+)\)$""").find(r.source)?.groupValues?.get(1)?.toIntOrNull() ?: 1
             val name = r.source.replace(Regex("""\s*\(x\d+\)$"""), "")
             val src = byName[name]

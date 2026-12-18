@@ -103,6 +103,7 @@ import com.ni83.commander.game.BasicLands
 import com.ni83.commander.game.BoardEffects
 import com.ni83.commander.game.BoardWipe
 import com.ni83.commander.game.CardFace
+import com.ni83.commander.game.CardSort
 import com.ni83.commander.game.CastLater
 import com.ni83.commander.game.Choices
 import com.ni83.commander.game.Combat
@@ -117,6 +118,8 @@ import com.ni83.commander.game.DelayedReturn
 import com.ni83.commander.game.Dynamic
 import com.ni83.commander.game.EffectSummary
 import com.ni83.commander.game.Emblem
+import com.ni83.commander.game.EnterAsk
+import com.ni83.commander.game.EntersTapped
 import com.ni83.commander.game.Etb
 import com.ni83.commander.game.EtbAction
 import com.ni83.commander.game.EtbKind
@@ -137,6 +140,7 @@ import com.ni83.commander.game.Goad
 import com.ni83.commander.game.History
 import com.ni83.commander.game.Learned
 import com.ni83.commander.game.LegendRule
+import com.ni83.commander.game.LibrarySort
 import com.ni83.commander.game.LifeEntry
 import com.ni83.commander.game.Limits
 import com.ni83.commander.game.LinePref
@@ -262,6 +266,8 @@ fun GameScreen(
     var emblemFor by remember { mutableStateOf<Player?>(null) }
     var showMana by remember { mutableStateOf(false) }
     var showBasics by remember { mutableStateOf(false) }
+    // Lands that may enter tapped: pay life, or a condition the board can't check. One at a time.
+    var enterAsks by remember { mutableStateOf(listOf<EnterAsk>()) }
     var popupCard by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var copyRequest by remember { mutableStateOf<CopyRequest?>(null) }
     // Legend rule: names you control two legends of, waiting for you to keep one; and groups you chose to leave.
@@ -345,6 +351,9 @@ fun GameScreen(
     }
 
     val appSettings by container.settings.settings.collectAsState()
+    // How your deck's cards are sorted (the library and searching it), kept in Settings.
+    val librarySort = LibrarySort.parse(appSettings.librarySort)
+    val sortLibrary: (CardSort, Boolean) -> Unit = { by, descending -> container.settings.update { it.copy(librarySort = by.name, librarySortDescending = descending) } }
     var artUrl by remember { mutableStateOf<String?>(null) }
 
     // Life full screen: the Players tab's button opens it, and so does turning the phone sideways
@@ -588,6 +597,15 @@ fun GameScreen(
         if (names.isNotEmpty()) legendNames = legendNames + names
     }
 
+    // A short note at the bottom with Undo, for things the app did on its own (mana added, Treasure sacrificed).
+    fun notify(message: String) {
+        uiScope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(message, actionLabel = "Undo", withDismissAction = true, duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) game.undo()
+        }
+    }
+
     // Enter triggers for something that just arrived, on the phone and the watch.
     // Something entered: "enters tapped" / "enters with N counters" first, then every enter
     // trigger (its own and your other cards') as a prompt you can act on. [ids]: all that
@@ -600,6 +618,9 @@ fun GameScreen(
         }
         val after = game.state.value ?: return
         val now = after.battlefield.firstOrNull { it.id == entering.id } ?: entering
+        // Shock lands ask for the life; "enters tapped unless ..." was checked on the board (or asks when it can't be).
+        EntersTapped.describe(after, now)?.let { notify(it) }
+        EntersTapped.ask(after, now)?.let { enterAsks = enterAsks + it }
         val triggers = Etb.triggers(after, now, count = ids.size)
         if (triggers.isNotEmpty()) incoming = incoming + EtbRequest(title, now.id, now.name, triggers)
         container.watch.notifyEntered(after, now)
@@ -655,15 +676,6 @@ fun GameScreen(
     fun stopCopying(p: Permanent) {
         game.update("${p.name} stops copying (back to ${p.original?.name ?: p.name})") { st ->
             st.copy(battlefield = st.battlefield.map { if (it.id == p.id) Copies.revert(it) else it })
-        }
-    }
-
-    // A short note at the bottom with Undo, for things the app did on its own (mana added, Treasure sacrificed).
-    fun notify(message: String) {
-        uiScope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            val result = snackbar.showSnackbar(message, actionLabel = "Undo", withDismissAction = true, duration = SnackbarDuration.Short)
-            if (result == SnackbarResult.ActionPerformed) game.undo()
         }
     }
 
@@ -2041,6 +2053,8 @@ fun GameScreen(
         val triggers = steps.flatMap { Etb.stepTriggers(st, it) }
         // Delayed returns trigger once, at this end step: they're in the list now.
         if (Step.END in steps && st.delayed.isNotEmpty()) game.update(null) { it.copy(delayed = emptyList()) }
+        // Echo comes up once, at your first upkeep with it.
+        if (Step.UPKEEP in steps && st.isMyTurn && TriggerScanner.afterUpkeep(st) !== st) game.update(null) { TriggerScanner.afterUpkeep(it) }
         if (triggers.any { it.canApply }) {
             val title = when {
                 tracking -> st.step.label
@@ -2405,6 +2419,9 @@ fun GameScreen(
         PutCardDialog(
             request = req,
             deckCards = inLibrary(s, exceptHand = req.fromZone != "hand"),
+            sort = librarySort,
+            descending = appSettings.librarySortDescending,
+            onSort = sortLibrary,
             graveyard = s.graveyard,
             onPickCard = { card -> putRequest = null; putOntoBattlefield(req, card, null) },
             onPickZoneCard = { zc -> putRequest = null; putOntoBattlefield(req, null, zc) },
@@ -2636,6 +2653,19 @@ fun GameScreen(
         )
     }
 
+    // On top of the enter triggers: how the land enters comes first.
+    enterAsks.firstOrNull()?.let { ask ->
+        EnterTappedDialog(ask) { untapped ->
+            enterAsks = enterAsks.drop(1)
+            val line = when {
+                ask.payLife != null && untapped -> "${ask.name}: paid ${ask.payLife} life, enters untapped"
+                untapped -> "${ask.name} enters untapped"
+                else -> "${ask.name} enters tapped"
+            }
+            game.update(line) { EntersTapped.choose(it, ask, untapped) }
+        }
+    }
+
     // Gone from the battlefield meanwhile: nothing to ask.
     goadFor?.let { id -> s.battlefield.firstOrNull { it.id == id } }?.let { p ->
         GoadDialog(
@@ -2786,6 +2816,9 @@ fun GameScreen(
             searchAll = { q -> runCatching { container.cards.autocomplete(q) }.getOrDefault(emptyList()) },
             fetchAny = { name -> runCatching { container.cards.cardByName(name).toDeckCard() }.getOrNull() },
             onTheirs = { card, cast -> playTheirs(card, cast) },
+            sort = librarySort,
+            descending = appSettings.librarySortDescending,
+            onSort = sortLibrary,
         )
     }
 
@@ -3477,6 +3510,9 @@ private fun AddPermanentDialog(
     searchAll: suspend (String) -> List<String>,
     fetchAny: suspend (String) -> DeckCard?,
     onTheirs: (card: DeckCard, cast: Boolean) -> Unit,
+    sort: CardSort,
+    descending: Boolean,
+    onSort: (CardSort, Boolean) -> Unit,
 ) {
     var tab by remember { mutableStateOf(if (deck == null) AddTab.TOKEN else AddTab.DECK) }
     val tokenMode = tab == AddTab.TOKEN
@@ -3529,6 +3565,9 @@ private fun AddPermanentDialog(
                         onExileLater = { card, kind -> onExileLater(card, kind); added = "${card.name} (${kind.label.lowercase()})" },
                         onMill = { card -> onMill(card); added = "${card.name} (milled)" },
                         onAsk = onAsk,
+                        sort = sort,
+                        descending = descending,
+                        onSort = onSort,
                     )
                 } else {
                     OutlinedButton(onClick = onTokenCopy, modifier = Modifier.fillMaxWidth()) {

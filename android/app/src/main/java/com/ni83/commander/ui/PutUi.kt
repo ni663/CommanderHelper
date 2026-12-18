@@ -22,9 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ni83.commander.data.DeckCard
+import com.ni83.commander.game.CardSort
 import com.ni83.commander.game.Etb
+import com.ni83.commander.game.LibrarySort
 import com.ni83.commander.game.ZoneCard
 
 /**
@@ -58,6 +61,10 @@ fun PutCardDialog(
     onPickCard: (DeckCard) -> Unit,
     onPickZoneCard: (ZoneCard) -> Unit,
     onDismiss: () -> Unit,
+    /** How the deck list is sorted (saved in Settings, shared with the library). */
+    sort: CardSort,
+    descending: Boolean,
+    onSort: (CardSort, Boolean) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
     var showAll by remember { mutableStateOf(false) }
@@ -83,15 +90,32 @@ fun PutCardDialog(
                 val q = search.trim()
                 if (fromGraveyard) {
                     val list = graveyard.filter { (showAll || Etb.cardFits(request.filter, it.typeLine)) && it.name.contains(q, ignoreCase = true) }
+                        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
                     if (list.isEmpty()) Text("Nothing in your graveyard fits.", style = MaterialTheme.typography.bodySmall)
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
                         items(list) { c -> PickRow(c.name, c.typeLine, null) { onPickZoneCard(c) } }
                     }
                 } else {
-                    val list = deckCards.filter { (showAll || Etb.cardFits(request.filter, it.typeLine)) && it.name.contains(q, ignoreCase = true) }
+                    SortMenus(sort, descending, onSort)
+                    val list = LibrarySort.sort(deckCards.filter { (showAll || Etb.cardFits(request.filter, it.typeLine)) && it.name.contains(q, ignoreCase = true) }, sort, descending) { it }
                     if (list.isEmpty()) Text("No card in your deck list fits (cards in play are left out).", style = MaterialTheme.typography.bodySmall)
                     LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(list) { c -> PickRow(c.name, c.typeLine, c.manaCost) { onPickCard(c) } }
+                        list.forEachIndexed { i, c ->
+                            // Headings when sorted by type or category.
+                            val header = LibrarySort.header(c, sort)
+                            if (header != null && header != list.getOrNull(i - 1)?.let { LibrarySort.header(it, sort) }) {
+                                item(key = "h_$header") {
+                                    Text(
+                                        header.uppercase(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                                    )
+                                }
+                            }
+                            item(key = "c_${i}_${c.name}") { PickRow(c.name, c.typeLine, c.manaCost) { onPickCard(c) } }
+                        }
                     }
                 }
             }

@@ -739,6 +739,22 @@ object Combat {
         return CombatTotals(steps.lastOrNull()?.state ?: start, per, steps.sumOf { it.lifelink }, steps.sumOf { s -> s.hits.sumOf { it.toBlockers } })
     }
 
+    /**
+     * The triggers combat itself brings up at [step] (attacking, blocks, combat damage), as source and text, for
+     * any of your creatures (each alone, for exalted, and all together): the step's reminders leave these out.
+     */
+    fun firedByCombat(state: GameState, step: Step): List<Pair<String, String>> {
+        val mine = state.battlefield.filter { it.isCreature && !it.theirs }
+        if (mine.isEmpty()) return emptyList()
+        val found = when (step) {
+            Step.ATTACKERS -> (mine.map { listOf(it) } + listOf(mine)).flatMap { attackTriggers(state, it) }
+            Step.BLOCKERS -> blockedTriggers(state, mine, null) + unblockedTriggers(state, mine, null)
+            Step.DAMAGE -> damageTriggers(state, mine)
+            else -> emptyList()
+        }
+        return found.map { it.source to it.text }.distinct()
+    }
+
     // "deals combat damage to a player", and "deals combat damage" with nothing after it (any damage, a player's included).
     private val damageWord = Regex("""deals? combat damage(?:$| to (a player|an opponent|a player or battle|one or more players|that player))""", RegexOption.IGNORE_CASE)
 

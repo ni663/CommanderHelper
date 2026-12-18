@@ -70,6 +70,13 @@ object TriggerScanner {
         Rule(Step.END, Whose.ANY, "at the beginning of (each|each player's|the) end step"),
     )
 
+    private val echo = Regex("""^echo\b""", RegexOption.IGNORE_CASE)
+
+    /** Echo is paid once, the first upkeep after it came under your control (CR 702.30): mark it as asked. */
+    fun afterUpkeep(state: GameState): GameState =
+        if (state.battlefield.none { !it.echoChecked && !it.theirs && sentences(it).any { s -> echo.containsMatchIn(s) } }) state
+        else state.copy(battlefield = state.battlefield.map { p -> if (!p.theirs && sentences(p).any { echo.containsMatchIn(it) }) p.copy(echoChecked = true) else p })
+
     private val reminderText = Regex("""\([^)]*\)""")
     private val sentenceBreak = Regex("""(?<=[.!])\s+(?=[A-Z])""")
     private val diesWord = Regex("""\b(dies|die)\b""", RegexOption.IGNORE_CASE)
@@ -122,7 +129,7 @@ object TriggerScanner {
         val found = sources(state).flatMap { p ->
             withRestOfAbility(p).filter { s ->
                 val first = s.split(sentenceBreak).first()
-                rules.any { it.step == step && applies(it.whose, myTurn) && it.regex.containsMatchIn(first) }
+                !(p.echoChecked && echo.containsMatchIn(first)) && rules.any { it.step == step && applies(it.whose, myTurn) && it.regex.containsMatchIn(first) }
             }.map { Reminder(p.name, it, step, isProliferate(it)) }
         }.groupBy { it.key }.values.map { same ->
             // Two copies of a card (Metamorph copying Atraxa) trigger twice.

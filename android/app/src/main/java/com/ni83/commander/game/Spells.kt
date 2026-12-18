@@ -13,6 +13,8 @@ data class ManaOption(
     val sacrifice: Boolean = false,
     /** Mana or life you still pay ("{1}" for a Signet, "1 damage to you" for a Talisman). */
     val note: String? = null,
+    /** Life it costs you: "Pay 1 life" (horizon lands) or "deals 1 damage to you" (pain lands, Talismans). Taken as you tap it. */
+    val life: Int = 0,
 ) {
     val total: Int get() = adds.values.sum()
 }
@@ -91,13 +93,15 @@ object ManaAbilities {
             val sacrifice = cost.contains("sacrifice", ignoreCase = true)
             val manaCost = symbol.findAll(cost).joinToString("") { it.value } + Regex("""\{\d+\}""").findAll(cost).joinToString("") { it.value }
             val after = m.groupValues[3].trim()
+            val damage = Regex("""deals (\d+) damage to you""", RegexOption.IGNORE_CASE).find(after)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val paid = Regex("""pay (\d+) life""", RegexOption.IGNORE_CASE).find(cost)?.groupValues?.get(1)?.toIntOrNull() ?: 0
             val note = listOfNotNull(
                 manaCost.ifBlank { null }?.let { "pay $it" },
-                Regex("""deals (\d+) damage to you""", RegexOption.IGNORE_CASE).find(after)?.let { "${it.groupValues[1]} damage to you" },
-                if (cost.contains("pay", ignoreCase = true) && cost.contains("life", ignoreCase = true)) cost.trim().trimStart(',').trim() else null,
+                if (damage > 0) "$damage damage to you" else null,
+                if (paid > 0) "paid $paid life" else null,
             ).joinToString(", ").ifBlank { null }
             val phrase = m.groupValues[2]
-            produced(counted(phrase, p) ?: phrase).map { (label, adds) -> ManaOption(label, adds, sacrifice, note) }
+            produced(counted(phrase, p) ?: phrase).map { (label, adds) -> ManaOption(label, adds, sacrifice, note, damage + paid) }
         }.distinctBy { it.label + it.sacrifice + it.note }
     }
 
@@ -116,8 +120,11 @@ object ManaAbilities {
         return produced(m.groupValues[1]).map { (label, adds) -> ManaOption(label, adds) }
     }
 
+    /** Adds its mana, and takes the life it costs (pain lands, horizon lands, Talismans). */
     fun add(state: GameState, option: ManaOption): GameState =
-        option.adds.entries.fold(state) { s, (type, n) -> ManaPool.change(s, type, n) }
+        option.adds.entries.fold(state) { s, (type, n) -> ManaPool.change(s, type, n) }.let { s ->
+            if (option.life <= 0) s else s.copy(players = s.players.map { if (it.isMe) it.copy(life = it.life - option.life) else it })
+        }
 
     /** "2 colorless" / "1 green" for messages. */
     fun describe(option: ManaOption): String =

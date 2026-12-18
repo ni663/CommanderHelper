@@ -105,7 +105,7 @@ data class DeckStats(
         fun from(raw: String, deck: Deck): DeckStats {
             val root = AppJson.parseToJsonElement(raw).obj() ?: JsonObject(emptyMap())
             val categories = root["categories"].arr().orEmpty().mapNotNull { it.obj() }
-            val outOfDeck = categories.filter { it["includedInDeck"].flag() == false }.mapNotNull { it["name"].str() }.toSet()
+            val outOfDeck = DeckBoards.outOfDeck(categories.mapNotNull { c -> c["name"].str()?.let { it to c["includedInDeck"].flag() } }.toMap())
             val unpricedCategories = categories.filter { it["includedInPrice"].flag() == false }.mapNotNull { it["name"].str() }.toSet()
 
             val entries = root["cards"].arr().orEmpty().mapNotNull { element ->
@@ -114,8 +114,8 @@ data class DeckStats(
                 val oracle = card["oracleCard"].obj() ?: return@mapNotNull null
                 val name = oracle["name"].str()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 val cats = entry["categories"].strings()
-                // Maybeboard, sideboard, and other categories left out of the deck.
-                if (cats.isNotEmpty() && cats.all { it in outOfDeck }) return@mapNotNull null
+                // Maybeboard, sideboard, and other categories left out of the deck (by the card's primary category).
+                if (DeckBoards.isOut(cats, outOfDeck)) return@mapNotNull null
                 val foil = entry["modifier"].str().equals("Foil", ignoreCase = true)
                 val prices = card["prices"].obj()
                 val byKey = PriceSource.entries.mapNotNull { source ->

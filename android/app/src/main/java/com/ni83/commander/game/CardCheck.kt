@@ -370,6 +370,7 @@ object CardCheck {
         }
         Explore.replacement(line)?.let { (auto, what) -> return LineCheck(line, if (auto) Handling.AUTO else Handling.REMINDER, what) }
         replacementLine(line, p)?.let { return it }
+        EntersTapped.lineCheck(line, p)?.let { (handling, what) -> return LineCheck(line, handling, what) }
         if (entersReplacement.containsMatchIn(line)) return LineCheck(line, Handling.AUTO, "Applied as it enters")
         if (Choices.kind(line) != null) return LineCheck(line, Handling.TAP, "Asks for the choice as it enters and fills it into the text")
         if (Copies.isCopyText(line)) return LineCheck(line, Handling.TAP, "Copy button makes the copy")

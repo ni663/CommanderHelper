@@ -955,6 +955,14 @@ private fun Choice(
 @Suppress("SpellCheckingInspection")
 private object ReleaseNotes {
     val latest: List<Pair<String, List<String>>> = listOf(
+        "3.22.4" to listOf(
+            "Fixed: maybeboard and sideboard cards could count toward the deck (legality, card count, library)",
+        ),
+        "3.22.3" to listOf(
+            "Fixed: attack and combat damage triggers asked twice; echo asked every upkeep",
+            "Shock lands ask for the life; \"enters tapped unless\" is checked on the board; pain lands take their life",
+            "Sort your library and library searches by type, category, mana value, or name, either way",
+        ),
         "3.22.2" to listOf(
             "Basics: set how many of each basic land you have, then tap some of each at once for mana",
             "Basic lands of the same kind show as one row",
