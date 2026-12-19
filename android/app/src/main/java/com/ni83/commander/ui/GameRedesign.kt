@@ -41,9 +41,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,6 +75,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
@@ -369,6 +372,10 @@ fun PlayersView(
     update: Update,
     lifeStep: Int,
     onDetails: (Player) -> Unit,
+    /** Commander damage, opened on a player (null: you). */
+    onCommanderDamage: (Player?) -> Unit,
+    /** Life history, for a player (null: everyone). */
+    onHistory: (Player?) -> Unit,
     locked: Boolean = false,
     onToggleLock: () -> Unit = {},
     onFullScreen: (() -> Unit)? = null,
@@ -400,7 +407,12 @@ fun PlayersView(
                 )
             }
         }
-        PlayerGrid(state, me, others, lifeStep, update, locked || !canMove, onDetails)
+        // Commander damage and the life history, one tap from the life totals.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickButton(Icons.Filled.Shield, "Commander damage", Modifier.weight(1f)) { onCommanderDamage(null) }
+            QuickButton(Icons.Filled.History, "Life history", Modifier.weight(1f)) { onHistory(null) }
+        }
+        PlayerGrid(state, me, others, lifeStep, update, locked || !canMove, onDetails, onCommanderDamage, onHistory)
         if (others.size > 1) EachOpponentBar(others, update)
         if (me != null) MyCounters(me, state, update, onDetails = { onDetails(me) })
         footer()
@@ -449,6 +461,8 @@ private fun PlayerGrid(
     update: Update,
     locked: Boolean,
     onDetails: (Player) -> Unit,
+    onCommanderDamage: (Player?) -> Unit,
+    onHistory: (Player?) -> Unit,
 ) {
     val bounds = remember { HashMap<String, Rect>() }
     var dragId by remember { mutableStateOf<String?>(null) }
@@ -487,6 +501,8 @@ private fun PlayerGrid(
                     highlighted = hoverId == p.id,
                     dragging = dragging,
                     movable = movable,
+                    onCommanderDamage = { onCommanderDamage(p) },
+                    onHistory = { onHistory(p) },
                     modifier = Modifier
                         .weight(1f)
                         .onGloballyPositioned { if (!p.isMe) bounds[p.id] = it.boundsInRoot() }
@@ -588,6 +604,8 @@ private fun PlayerTile(
     highlighted: Boolean,
     dragging: Boolean,
     movable: Boolean,
+    onCommanderDamage: () -> Unit,
+    onHistory: () -> Unit,
     modifier: Modifier,
     gestures: Modifier,
 ) {
@@ -658,7 +676,7 @@ private fun PlayerTile(
                 maxLines = 1,
                 modifier = Modifier.fillMaxWidth(),
             )
-            // What's waiting to be applied (tap to cancel), or what changed this turn.
+            // What's waiting to be applied (tap to cancel), or what changed this turn (tap for their history).
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 when {
                     pending != 0 -> PendingLifeChip(p.id, compact = true)
@@ -667,6 +685,7 @@ private fun PlayerTile(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (turnChange < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Life history", onClick = onHistory).padding(horizontal = 6.dp),
                     )
                     else -> Text(" ", style = MaterialTheme.typography.labelMedium)
                 }
@@ -677,10 +696,38 @@ private fun PlayerTile(
                     LifeButton("+", "${p.name} gains 1, hold for $lifeStep", Modifier.weight(1f), onTap = { bump(1) }, onHold = { bump(lifeStep) })
                 }
             }
-            if (bars.isNotEmpty()) {
-                Text(if (p.isMe) "Damage you've taken" else "Damage they've taken", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Commander damage (and poison) they've taken: tap to change it.
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Commander damage", onClick = onCommanderDamage).padding(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.Filled.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                    Text(
+                        if (bars.isEmpty()) "Commander damage" else if (p.isMe) "Damage you've taken" else "Damage they've taken",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 bars.forEach { DamageBar(it) }
             }
+        }
+    }
+}
+
+/** A wide, labeled button above the life totals (commander damage, the life history). */
+@Composable
+private fun QuickButton(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.height(44.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -2015,7 +2016,8 @@ fun GameScreen(
                 canUndo = canUndo,
                 onUndo = { game.undo() },
                 onDetails = { playerSheet = it.id },
-                onHistory = { lifeHistoryFor = "" },
+                onHistory = { lifeHistoryFor = it?.id.orEmpty() },
+                onCommanderDamage = { commanderDamageFor = it?.id.orEmpty() },
                 onPass = { passFromDock() },
                 onExit = { fullChoice = false },
             )
@@ -2198,6 +2200,8 @@ fun GameScreen(
                         game::update,
                         lifeStep = appSettings.lifeStep,
                         onDetails = { playerSheet = it.id },
+                        onCommanderDamage = { commanderDamageFor = it?.id.orEmpty() },
+                        onHistory = { lifeHistoryFor = it?.id.orEmpty() },
                         locked = appSettings.lockSeatOrder,
                         onToggleLock = { container.settings.update { it.copy(lockSeatOrder = !it.lockSeatOrder) } },
                         onFullScreen = { fullChoice = true },
@@ -2626,8 +2630,18 @@ fun GameScreen(
             )
         }
         lifeHistoryFor?.let { id -> LifeHistoryDialog(s, id.ifBlank { null }) { lifeHistoryFor = null } }
+        commanderDamageFor?.let { id ->
+            CommanderDamageDialog(
+                state = s,
+                update = game::update,
+                lifeStep = appSettings.lifeStep,
+                startWith = id.ifBlank { null },
+                onHistory = { who -> commanderDamageFor = null; lifeHistoryFor = who },
+                onDismiss = { commanderDamageFor = null },
+            )
+        }
 
-        // Tap a player: the full player card (commander damage, tax, emblems, partners, their turn).
+        // Tap a player: the full player card (life, counters, tax, their turn; commander damage opens its own dialog).
         s.players.firstOrNull { it.id == playerSheet }?.let { player ->
             PlayerDetailSheet(onDismiss = { playerSheet = null }) {
               CompositionLocalProvider(LocalLifeBatcher provides lifeBatcher) {
@@ -2647,16 +2661,12 @@ fun GameScreen(
                     update = game::update,
                     counters = PlayerCounters.shown(s, player),
                     addable = PlayerCounters.addable(s),
+                    onCommanderDamage = { playerSheet = null; commanderDamageFor = player.id },
                     extras = {
-                        PlayerTaxAndEmblems(
+                        PlayerCommanderTax(
                             player = player,
-                            state = s,
                             onSetCasts = { index, value ->
                                 game.update("${player.name} commander casts: $value") { Zones.setCasts(it, player.id, index, value) }
-                            },
-                            onAddEmblem = { playerSheet = null; emblemFor = player },
-                            onRemoveEmblem = { e ->
-                                game.update("Emblem removed: ${e.name}") { st -> st.copy(emblems = st.emblems.filterNot { it.id == e.id }) }
                             },
                         )
                         LifeHistoryPreview(s, player.id) { playerSheet = null; lifeHistoryFor = player.id }
@@ -2988,11 +2998,12 @@ fun GameScreen(
             val fromDeck = deck?.let { d -> (d.commanders + d.cards).map { it.name to it.oracleText } }.orEmpty()
             val fromBoard = s.battlefield.map { it.name to it.oracleText }
             EmblemDialog(
-                player = player,
-                suggestions = if (player.isMe) emblemSuggestions(fromBoard + fromDeck) else emptyList(),
-                onAdd = { name, text ->
+                players = s.players,
+                startWith = player,
+                suggestions = emblemSuggestions(fromBoard + fromDeck),
+                onAdd = { owner, name, text ->
                     emblemFor = null
-                    game.update("${player.name} gets an emblem: $name") { st -> st.copy(emblems = st.emblems + Emblem(ownerId = player.id, name = name, text = text)) }
+                    game.update("${owner.name} gets an emblem: $name") { st -> st.copy(emblems = st.emblems + Emblem(ownerId = owner.id, name = name, text = text)) }
                 },
                 onDismiss = { emblemFor = null },
             )
@@ -3156,6 +3167,8 @@ private class GameScreenUi {
     var heldWipe by mutableStateOf<Triple<WipeSpec, Set<String>, Boolean>?>(null)
     var goadPass by mutableStateOf<Pair<List<String>, () -> Unit>?>(null)
     var playerSheet by mutableStateOf<String?>(null)
+    // Commander damage for the table: which player it opens on ("" for you).
+    var commanderDamageFor by mutableStateOf<String?>(null)
     var choiceFor by mutableStateOf<String?>(null)
     var tokenInfo by mutableStateOf<Permanent?>(null)
     var showGuide by mutableStateOf(false)
@@ -3210,9 +3223,9 @@ internal fun PlayerCard(
     update: Update,
     counters: List<PlayerCounter> = listOf(PlayerCounter.POISON),
     addable: List<PlayerCounter> = emptyList(),
+    onCommanderDamage: () -> Unit,
     extras: @Composable () -> Unit = {},
 ) {
-    var showCommanderDamage by remember { mutableStateOf(false) }
     val out = player.isDeadByRules
 
     Card(
@@ -3276,40 +3289,10 @@ internal fun PlayerCard(
 
             extras()
 
-            TextButton(onClick = { showCommanderDamage = !showCommanderDamage }) {
-                Text(
-                    "Commander damage taken" +
-                        (if (player.maxCommanderDamage > 0) " (max ${player.maxCommanderDamage})" else "") +
-                        if (showCommanderDamage) "  [hide]" else "  [show]",
-                )
-            }
-            if (showCommanderDamage) {
-                all.filter { it.id != player.id }.forEach { source ->
-                    for (index in 0 until source.commanderCount) {
-                        val key = GameRules.commanderDamageKey(source.id, index)
-                        val dmg = player.commanderDamage[key] ?: 0
-                        Stepper(
-                            label = source.name + if (source.commanderCount > 1) " #${index + 1}" else "",
-                            value = dmg,
-                            min = 0,
-                            valueColor = if (dmg >= 21) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                            onChange = { v ->
-                                val delta = v - dmg
-                                // Commander damage is also regular damage, so life moves with it.
-                                update.player(player.id, "${player.name} takes $delta commander damage from ${source.name}") {
-                                    it.copy(commanderDamage = it.commanderDamage + (key to v), life = it.life - delta)
-                                }
-                            },
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${player.name} has partner commanders", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = player.commanderCount == 2,
-                        onCheckedChange = { on -> update.player(player.id, null) { it.copy(commanderCount = if (on) 2 else 1) } },
-                    )
-                }
+            OutlinedButton(onClick = onCommanderDamage, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Commander damage" + if (player.maxCommanderDamage > 0) " (most ${player.maxCommanderDamage})" else "")
             }
         }
     }

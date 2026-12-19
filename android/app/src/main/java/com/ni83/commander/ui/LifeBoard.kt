@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,7 +70,8 @@ internal object LifeLayout {
 
 /**
  * Life totals full screen, one tile each. Tap the left half of a tile for -1 and the right half
- * for +1; hold for the life step. Tap a name for that player's card.
+ * for +1; hold for the life step. Tap a name for that player's card. Commander damage and the
+ * life history are on every tile and in the top bar.
  */
 @Composable
 fun LifeBoard(
@@ -77,7 +83,10 @@ fun LifeBoard(
     canUndo: Boolean,
     onUndo: () -> Unit,
     onDetails: (Player) -> Unit,
-    onHistory: () -> Unit,
+    /** Life history, for a player (null: everyone). */
+    onHistory: (Player?) -> Unit,
+    /** Commander damage, opened on a player (null: you). */
+    onCommanderDamage: (Player?) -> Unit,
     onPass: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -95,7 +104,8 @@ fun LifeBoard(
                 )
                 TextButton(onClick = onPass) { Text("Pass turn") }
                 IconButton(onClick = onUndo, enabled = canUndo) { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo") }
-                IconButton(onClick = onHistory) { Icon(Icons.Filled.History, contentDescription = "Life history") }
+                IconButton(onClick = { onCommanderDamage(null) }) { Icon(Icons.Filled.Shield, contentDescription = "Commander damage") }
+                IconButton(onClick = { onHistory(null) }) { Icon(Icons.Filled.History, contentDescription = "Life history") }
                 IconButton(onClick = onExit) { Icon(Icons.Filled.FullscreenExit, contentDescription = "Leave full screen") }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -104,7 +114,12 @@ fun LifeBoard(
                     players.chunked(columns).forEach { row ->
                         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { p ->
-                                LifeTile(p, state, update, lifeStep, Modifier.weight(1f).fillMaxHeight(), onDetails = { onDetails(p) })
+                                LifeTile(
+                                    p, state, update, lifeStep, Modifier.weight(1f).fillMaxHeight(),
+                                    onDetails = { onDetails(p) },
+                                    onCommanderDamage = { onCommanderDamage(p) },
+                                    onHistory = { onHistory(p) },
+                                )
                             }
                         }
                     }
@@ -117,7 +132,16 @@ fun LifeBoard(
 
 /** One player's tile: name, the life number as big as fits, this turn's change, and commander damage and poison. */
 @Composable
-private fun LifeTile(p: Player, state: GameState, update: Update, lifeStep: Int, modifier: Modifier, onDetails: () -> Unit) {
+private fun LifeTile(
+    p: Player,
+    state: GameState,
+    update: Update,
+    lifeStep: Int,
+    modifier: Modifier,
+    onDetails: () -> Unit,
+    onCommanderDamage: () -> Unit,
+    onHistory: () -> Unit,
+) {
     val active = state.activePlayer?.id == p.id
     val out = p.isDeadByRules
     val bump = rememberLifeBump(p, update)
@@ -161,6 +185,8 @@ private fun LifeTile(p: Player, state: GameState, update: Update, lifeStep: Int,
             val density = LocalDensity.current
             val digits = "$shown".length.coerceAtLeast(2)
             val fontSize = with(density) { minOf(maxHeight * 0.5f, maxWidth / (digits * 0.62f + 0.2f)).toSp() }
+            // Narrow tiles (six players on a phone) get icons alone on their buttons.
+            val roomy = maxWidth >= 150.dp
             // Name on top: tap for the player's card.
             Text(
                 (if (p.isMe) "${p.name} (you)" else p.name) + when {
@@ -197,6 +223,7 @@ private fun LifeTile(p: Player, state: GameState, update: Update, lifeStep: Int,
                 if (bars.isNotEmpty()) {
                     Text(
                         bars.joinToString("  ") { "${it.label} ${it.value}/${it.max}" },
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Commander damage", onClick = onCommanderDamage).padding(horizontal = 6.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (bars.any { it.close }) FontWeight.Bold else FontWeight.Normal,
                         color = when {
@@ -209,7 +236,30 @@ private fun LifeTile(p: Player, state: GameState, update: Update, lifeStep: Int,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                // Commander damage and this player's life history, right on the tile.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TileChip(Icons.Filled.Shield, if (roomy) "Cmdr dmg" else null, "Commander damage for ${p.name}", onCommanderDamage)
+                    TileChip(Icons.Filled.History, if (roomy) "History" else null, "Life history for ${p.name}", onHistory)
+                }
             }
         }
+    }
+}
+
+/** A small labeled button on a life tile. */
+@Composable
+private fun TileChip(icon: ImageVector, label: String?, description: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
+            .clickable(onClickLabel = description, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(if (label == null) 18.dp else 14.dp))
+        if (label != null) Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
     }
 }

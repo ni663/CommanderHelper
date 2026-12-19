@@ -955,6 +955,11 @@ private fun Choice(
 @Suppress("SpellCheckingInspection")
 private object ReleaseNotes {
     val latest: List<Pair<String, List<String>>> = listOf(
+        "3.23.0" to listOf(
+            "Commander damage has its own screen: one tap from the Players tab, every life tile, and full screen",
+            "Life history one tap away too, for everyone or one player (tap \"this turn\" on a tile)",
+            "Emblems moved to Zones > Command zone, for you or an opponent",
+        ),
         "3.22.7" to listOf(
             "Fixed: the release build closed when a game opened (the game screen's code was too big for the phone to load)",
         ),

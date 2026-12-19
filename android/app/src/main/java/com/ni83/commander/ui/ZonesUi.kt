@@ -30,6 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -102,14 +103,14 @@ fun ZonesTab(
 ) {
     val me = state.me
     val later = state.exile.filter { CastLater.kindOf(it) != null }
-    // Emblems live in the command zone (CR 114.1), with your commander.
-    val myEmblems = state.emblems.filter { it.ownerId == me?.id }
+    // Emblems live in the command zone (CR 114.1): yours first, then your opponents'.
+    val emblems = state.emblems.sortedBy { it.ownerId != me?.id }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
     ) {
-        item { ZoneHeader("Command zone", state.commandZone.size + myEmblems.size) }
+        item { ZoneHeader("Command zone", state.commandZone.size + emblems.size) }
         if (state.commandZone.isEmpty()) {
             item { ZoneEmpty("Your commander is out. Send it here from its menu when it dies or is exiled.") }
         }
@@ -136,11 +137,17 @@ fun ZonesTab(
             }
         }
 
-        items(myEmblems, key = { "emblem_" + it.id }) { e ->
+        items(emblems, key = { "emblem_" + it.id }) { e ->
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Emblem: ${e.name}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                        val owner = state.players.firstOrNull { it.id == e.ownerId }?.takeIf { !it.isMe }
+                        Text(
+                            "Emblem: ${e.name}" + (owner?.let { " (${it.name})" } ?: ""),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
                         ManaText(e.text, style = MaterialTheme.typography.bodySmall)
                     }
                     TextButton(onClick = { onRemoveEmblem(e) }) { Text("Remove") }
@@ -269,59 +276,50 @@ private fun ZoneRow(
     }
 }
 
-/** Commander tax and emblems for one player, shown on their player card. */
+/** Commander tax for one player, shown on their player card. */
 @Composable
-fun PlayerTaxAndEmblems(
-    player: Player,
-    state: GameState,
-    onSetCasts: (index: Int, value: Int) -> Unit,
-    onAddEmblem: () -> Unit,
-    onRemoveEmblem: (Emblem) -> Unit,
-) {
-    Column {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.Center) {
-            for (index in 0 until player.commanderCount) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Stepper(
-                        label = if (player.commanderCount > 1) "Casts #${index + 1}" else "Commander casts",
-                        value = player.casts(index),
-                        onChange = { onSetCasts(index, it) },
-                        min = 0,
-                    )
-                    Text("tax {${player.tax(index)}}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-        val emblems = state.emblems.filter { it.ownerId == player.id }
-        emblems.forEach { e ->
+fun PlayerCommanderTax(player: Player, onSetCasts: (index: Int, value: Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.Center) {
+        for (index in 0 until player.commanderCount) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Emblem: ${e.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-                    ManaText(e.text, style = MaterialTheme.typography.bodySmall)
-                }
-                TextButton(onClick = { onRemoveEmblem(e) }) { Text("Remove") }
+                Stepper(
+                    label = if (player.commanderCount > 1) "Casts #${index + 1}" else "Commander casts",
+                    value = player.casts(index),
+                    onChange = { onSetCasts(index, it) },
+                    min = 0,
+                )
+                Text("tax {${player.tax(index)}}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
         }
-        TextButton(onClick = onAddEmblem, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Add emblem") }
     }
 }
 
 /** Add an emblem; offers the emblems your deck's planeswalkers can make. */
 @Composable
 fun EmblemDialog(
-    player: Player,
+    players: List<Player>,
+    startWith: Player,
     suggestions: List<Pair<String, String>>,
-    onAdd: (name: String, text: String) -> Unit,
+    onAdd: (owner: Player, name: String, text: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
+    var ownerId by remember { mutableStateOf(startWith.id) }
+    val owner = players.firstOrNull { it.id == ownerId } ?: startWith
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Emblem for ${player.name}") },
+        title = { Text("Add an emblem") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (suggestions.isNotEmpty()) {
+                // Whose it is: an opponent's planeswalker can give them one too.
+                Text("Whose", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    players.forEach { p ->
+                        FilterChip(selected = p.id == ownerId, onClick = { ownerId = p.id }, label = { Text(if (p.isMe) "You" else p.name) })
+                    }
+                }
+                if (owner.isMe && suggestions.isNotEmpty()) {
                     Text("From your deck", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         suggestions.forEach { (source, emblemText) ->
@@ -332,14 +330,14 @@ fun EmblemDialog(
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Source (planeswalker)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Emblem text") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                 Text(
-                    "Your emblems feed the trigger reminders, like a permanent you control.",
+                    "Emblems live in the command zone (Zones tab). Yours feed the trigger reminders, like a permanent you control.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
         confirmButton = {
-            TextButton(enabled = text.isNotBlank(), onClick = { onAdd(name.ifBlank { "Emblem" }.trim(), text.trim()) }) { Text("Add") }
+            TextButton(enabled = text.isNotBlank(), onClick = { onAdd(owner, name.ifBlank { "Emblem" }.trim(), text.trim()) }) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
