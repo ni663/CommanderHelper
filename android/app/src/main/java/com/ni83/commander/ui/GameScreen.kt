@@ -179,6 +179,8 @@ import com.ni83.commander.game.TokenRules
 import com.ni83.commander.game.TokenSpec
 import com.ni83.commander.game.Tokens
 import com.ni83.commander.game.TriggerScanner
+import com.ni83.commander.game.TurnSummary
+import com.ni83.commander.game.TurnTracker
 import com.ni83.commander.game.TypeChanges
 import com.ni83.commander.game.WipeHit
 import com.ni83.commander.game.WipeKind
@@ -495,7 +497,7 @@ fun GameScreen(
         // Every cast: counted toward spells this turn (storm, "your second spell each turn") in the
         // cast's own Undo step, then your "whenever you cast" triggers.
         fun castFired(p: Permanent, manaCost: String?, manaValue: Int?, from: String, title: String): List<EtbTrigger> {
-            game.amend { it.copy(spellsCast = it.spellsCast + 1) }
+            game.amend { TurnTracker.cast(it.copy(spellsCast = it.spellsCast + 1), p.name, from) }
             val number = game.state.value?.spellsCast ?: 1
             // The spell's own "When you cast this spell" triggers: cascade, discover, the Eldrazi titans.
             game.state.value?.let { st ->
@@ -850,7 +852,9 @@ fun GameScreen(
             val theirsCast = game.state.value?.opponentSpells ?: 0
             xPrompt = XPrompt(
                 card.name, "", then,
-                question = "Storm: how many spells were cast before ${card.name} this turn? You've cast $yours and opponents $theirsCast (from the Opponent cast counter), so ${yours + theirsCast} unless you missed some (CR 702.40).",
+                question = "Storm: how many spells were cast before ${card.name} this turn? You've cast $yours" +
+                    (game.state.value?.turnLog?.casts?.takeIf { it.isNotEmpty() }?.joinToString(", ", " (", ")") { it.name } ?: "") +
+                    " and opponents $theirsCast (from the Opponent cast counter), so ${yours + theirsCast} unless you missed some (CR 702.40).",
             )
         }
 
@@ -981,7 +985,7 @@ fun GameScreen(
                 Zone.LIBRARY_SHUFFLE -> "shuffled into library"
                 Zone.COMMAND -> "to the command zone"
             }
-            game.update("${p.name} $verb") { Zones.fromBattlefield(it, p.id, to) }
+            game.update("${p.name} $verb") { Zones.fromBattlefield(it, p.id, to, died) }
             if (to == Zone.GRAVEYARD && !p.isToken && !p.theirs) toGraveyard(listOf(p), "battlefield", "${p.name} to your graveyard")
             if (to == Zone.EXILE) fire(GameEvent(EventKind.EXILED_FROM_BATTLEFIELD, 1, listOf(p)), "${p.name} exiled")
         }
@@ -1016,6 +1020,19 @@ fun GameScreen(
                 val triggers = Events.triggers(s, GameEvent(EventKind.OPPONENT_CAST, 1, spellNumber = n))
                 if (triggers.isNotEmpty()) incoming = incoming + EtbRequest("An opponent cast a spell", "", "", triggers)
             }
+        }
+
+        // Cards you drew (Draw in the hand tracker, your draw step): "whenever you draw" triggers, each card
+        // by its number this turn ("your second card each turn"). Undo doesn't count.
+        LaunchedEffect(s.revision, s.startedAtMillis) {
+            val turnKey = "${s.turn}:${s.activeSeat}"
+            val before = drawSnapshot
+            drawSnapshot = Triple(s.revision, turnKey, s.turnLog.drawn)
+            if (before == null || s.revision <= before.first) return@LaunchedEffect
+            val drawn = ((if (before.second == turnKey) before.third else 0) + 1)..s.turnLog.drawn
+            val triggers = drawn.flatMap { n -> Events.triggers(s, GameEvent(EventKind.DREW, n)) }
+            val count = drawn.count()
+            if (triggers.isNotEmpty()) incoming = incoming + EtbRequest(if (count == 1) "You drew a card" else "You drew $count cards", "", "", triggers)
         }
 
         // 0 toughness: it dies (dies triggers and all, Skullclamp on a 1/1). When the board has effects
@@ -1253,7 +1270,7 @@ fun GameScreen(
                 val entering = dress(GameRules.permanentFromCard(Faces.front(full)))
                 game.update("${req.source}: ${entering.name} onto the battlefield$how") { st ->
                     val placed = st.copy(battlefield = st.battlefield + entering)
-                    if (req.fromZone == "hand") Zones.takeFromHand(placed, c.name) else placed
+                    if (req.fromZone == "hand") TurnTracker.playFromHand(placed, c.name) else placed
                 }
                 game.state.value?.battlefield?.firstOrNull { it.id == entering.id }?.let { entered(it, "${entering.name} entered") }
             }
@@ -1317,7 +1334,7 @@ fun GameScreen(
         fun proceedAdd(card: DeckCard, isCommander: Boolean) {
             val inCommandZone = if (isCommander) game.state.value?.commandZone?.firstOrNull { it.name == (card.fullName ?: card.name) } else null
             // Played from the deck list or Zones > Hand: if everyone knew it was in your hand, it isn't any more.
-            fun fromHand() = game.update(null) { Zones.takeFromHand(it, card.fullName ?: card.name) }
+            fun fromHand() = game.update(null) { TurnTracker.playFromHand(it, card.fullName ?: card.name) }
             when {
                 inCommandZone != null -> castCommander(inCommandZone, face = if (card.faces.isNotEmpty()) card.faceIndex.coerceAtLeast(0) else null)
                 XCost.hasX(card.manaCost) -> {
@@ -1694,7 +1711,7 @@ fun GameScreen(
         fun theirCreaturesDied(dead: List<Permanent>, title: String) {
             val st = game.state.value ?: return
             if (dead.isEmpty()) return
-            game.update(title) { it }
+            game.update(title) { TurnTracker.theirsDied(it, dead) }
             val triggers = Etb.opponentsDied(st, dead)
             if (triggers.isNotEmpty()) incoming = incoming + EtbRequest(title, "", "", triggers)
         }
@@ -2075,6 +2092,8 @@ fun GameScreen(
                             DropdownMenuItem(text = { Text("Opponents' creatures died...") }, onClick = { menuOpen = false; showTheirDeaths = true })
                             DropdownMenuItem(text = { Text("Turn order") }, onClick = { menuOpen = false; showTurnOrder = true })
                             DropdownMenuItem(text = { Text("Life history") }, onClick = { menuOpen = false; lifeHistoryFor = "" })
+                            DropdownMenuItem(text = { Text("Last turn") }, onClick = { menuOpen = false; showLastTurn = true })
+                            if (appSettings.handTracker) DropdownMenuItem(text = { Text("Hand") }, onClick = { menuOpen = false; showHand = true })
                             DropdownMenuItem(text = { Text("Monarch / Initiative") }, onClick = { menuOpen = false; showMarkers = true })
                             DropdownMenuItem(text = { Text("Game log") }, onClick = { menuOpen = false; showLog = true })
                             if (appSettings.confirmEndGame) {
@@ -2100,11 +2119,17 @@ fun GameScreen(
                     onAsk = { onAsk(null) },
                     spells = if (countsSpells) s.spellsCast to s.opponentSpells else null,
                     onOpponentCast = { opponentCast() },
+                    hand = if (appSettings.handTracker) TurnTracker.handSize(s) else null,
+                    onHand = { showHand = true },
                     onPass = { passFromDock() },
                 )
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
+                // Your turn just ended: what happened, until you close it or the next turn ends.
+                s.lastTurn?.let { last ->
+                    if (appSettings.turnSummary && last.activeId == s.me?.id && last != summaryClosed) TurnSummaryCard(last, mine = true) { summaryClosed = last }
+                }
                 if (inSandbox) {
                     Card(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -2474,6 +2499,28 @@ fun GameScreen(
         }
 
         if (showTurnOrder) TurnOrderDialog(s, game::update) { showTurnOrder = false }
+
+        if (showHand) {
+            HandDialog(
+                state = s,
+                onDraw = { game.update("Drew a card") { TurnTracker.draw(it) } },
+                onDiscard = { game.update("Discarded a card") { TurnTracker.discard(it) } },
+                onSetHand = { n -> game.update("Hand set to $n cards") { TurnTracker.setHand(it, n) } },
+                onOpponentCast = { opponentCast() },
+                onDismiss = { showHand = false },
+            )
+        }
+        if (showLastTurn) {
+            AlertDialog(
+                onDismissRequest = { showLastTurn = false },
+                title = { Text("Last turn") },
+                text = {
+                    val last = s.lastTurn
+                    if (last == null) Text("No turn has ended yet.") else TurnSummaryCard(last, mine = last.activeId == s.me?.id) { showLastTurn = false }
+                },
+                confirmButton = { TextButton(onClick = { showLastTurn = false }) { Text("Close") } },
+            )
+        }
 
         xPrompt?.let { prompt -> XCostDialog(prompt) { xPrompt = null } }
 
@@ -3198,6 +3245,12 @@ private class GameScreenUi {
     var counterSnapshot by mutableStateOf<Pair<Long, Map<String, Map<String, Int>>>?>(null)
     // An opponent's spell counted (here or on the watch): "whenever an opponent casts" comes up. Undo doesn't count.
     var spellSnapshot by mutableStateOf<Pair<Long, Int>?>(null)
+    // Cards drawn this turn, for "whenever you draw" triggers: the revision, which turn, and how many.
+    var drawSnapshot by mutableStateOf<Triple<Long, String, Int>?>(null)
+    var showHand by mutableStateOf(false)
+    var showLastTurn by mutableStateOf(false)
+    // The turn summary you closed, so it stays closed.
+    var summaryClosed by mutableStateOf<TurnSummary?>(null)
 }
 
 internal typealias Update = (logLine: String?, transform: (GameState) -> GameState) -> Unit

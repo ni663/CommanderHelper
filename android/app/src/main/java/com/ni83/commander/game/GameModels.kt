@@ -276,11 +276,60 @@ data class GameState(
     val hand: List<ZoneCard> = emptyList(),
     /** "Return it ... at the beginning of the next end step": waiting for the next end step. */
     val delayed: List<DelayedReturn> = emptyList(),
+    /** Your last attack: who went at whom, for "Same as last time". */
+    val lastAttack: List<AttackMemo> = emptyList(),
+    /** Cards in your hand nobody has seen; your hand is these plus [hand]. Draws add to it, playing from the deck list takes from it. */
+    val handUnseen: Int = 7,
+    /** What happened this turn (deaths, tokens, spells, draws), for the turn summary. */
+    val turnLog: TurnLog = TurnLog(),
+    /** The turn that just ended, summed up. */
+    val lastTurn: TurnSummary? = null,
 ) {
     val me: Player? get() = players.firstOrNull { it.isMe }
     val activePlayer: Player? get() = players.getOrNull(activeSeat)
     val isMyTurn: Boolean get() = activePlayer?.isMe == true
 }
+
+/** What happened this turn: creatures that died, tokens made, your spells, your draws. */
+@Serializable
+data class TurnLog(
+    val died: List<TurnDeath> = emptyList(),
+    /** Tokens made, by name, in the order they first came. */
+    val tokens: Map<String, Int> = emptyMap(),
+    val casts: List<CastEntry> = emptyList(),
+    val drawn: Int = 0,
+)
+
+@Serializable
+data class TurnDeath(val name: String, val token: Boolean = false, val theirs: Boolean = false)
+
+/** A spell you cast this turn and where from (hand, command, exile). */
+@Serializable
+data class CastEntry(val name: String, val from: String = "hand")
+
+/** One player's life over a turn. */
+@Serializable
+data class LifeSum(val playerId: String, val name: String, val gained: Int, val lost: Int, val life: Int)
+
+/** A finished turn summed up: whose, which round, life for everyone who changed, and its [TurnLog]. */
+@Serializable
+data class TurnSummary(
+    val activeId: String,
+    val activeName: String,
+    val round: Int,
+    val life: List<LifeSum> = emptyList(),
+    val log: TurnLog = TurnLog(),
+    val opponentSpells: Int = 0,
+)
+
+/** One attacker in your last attack and the player it attacked. */
+@Serializable
+data class AttackMemo(
+    val id: String,
+    val name: String,
+    val token: Boolean = false,
+    val defenderId: String,
+)
 
 /**
  * A card coming back at the beginning of the next end step (The Scarab God, Grave Betrayal): which

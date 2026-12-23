@@ -112,7 +112,7 @@ class GameController(
     fun update(logLine: String? = null, transform: (GameState) -> GameState) {
         val current = _state.value ?: return
         // Type-changing effects (a God below its devotion, a bestowed Aura) checked after every change.
-        val next = TypeChanges.apply(transform(current)).let { s ->
+        val next = TypeChanges.apply(transform(current)).let { TurnTracker.tokensMade(current, it) }.let { s ->
             if (logLine == null) s else s.copy(log = (s.log + "T${s.turn}: $logLine").takeLast(300))
         }.let { LifeHistory.record(current, it, logLine) }
         if (next == current) return

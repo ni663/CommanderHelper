@@ -68,9 +68,32 @@ object Combat {
      */
     fun declare(state: GameState, ids: Collection<String>, assignments: Map<String, String> = emptyMap()): GameState {
         val stats = StaticEffects.compute(state)
-        return state.copy(battlefield = state.battlefield.map { p ->
-            if (p.id !in ids) p else p.copy(attacking = true, attackingId = assignments[p.id], attackedThisTurn = true, tapped = if (vigilance(p, stats[p.id])) p.tapped else true)
-        })
+        // Remembered for "Same as last time" on the next attack.
+        val memo = state.battlefield.filter { it.id in ids }.mapNotNull { p -> assignments[p.id]?.let { AttackMemo(p.id, p.name, p.isToken, it) } }
+        return state.copy(
+            battlefield = state.battlefield.map { p ->
+                if (p.id !in ids) p else p.copy(attacking = true, attackingId = assignments[p.id], attackedThisTurn = true, tapped = if (vigilance(p, stats[p.id])) p.tapped else true)
+            },
+            lastAttack = memo.ifEmpty { state.lastAttack },
+        )
+    }
+
+    /**
+     * The last attack again, with what can attack now ([able]): the same creatures at the same
+     * players, a new token of the same name in place of one that's gone, and anything sent at a
+     * player who's out sent at [fallback] instead. Attacker id to player id.
+     */
+    fun repeat(state: GameState, able: List<Permanent>, opponentIds: List<String>, fallback: String?): Map<String, String> {
+        val out = mutableMapOf<String, String>()
+        fun target(want: String) = want.takeIf { it in opponentIds } ?: fallback?.takeIf { it in opponentIds }
+        val byId = able.associateBy { it.id }
+        val (kept, gone) = state.lastAttack.partition { it.id in byId }
+        kept.forEach { m -> target(m.defenderId)?.let { out[m.id] = it } }
+        gone.filter { it.token }.forEach { m ->
+            val stand = able.firstOrNull { it.isToken && it.name == m.name && it.id !in out && state.lastAttack.none { k -> k.id == it.id } } ?: return@forEach
+            target(m.defenderId)?.let { out[stand.id] = it }
+        }
+        return out
     }
 
     /**

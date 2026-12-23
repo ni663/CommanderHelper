@@ -47,6 +47,7 @@ import com.ni83.commander.game.FireMode
 import com.ni83.commander.game.GameState
 import com.ni83.commander.game.LiveAnswer
 import com.ni83.commander.game.Permanent
+import com.ni83.commander.game.PickLabels
 import kotlinx.coroutines.launch
 
 /** Something entered: its enter triggers and everyone else's, to do one by one. */
@@ -100,6 +101,46 @@ fun EtbDialog(
     // The last creature picked for each trigger: "it" in a later step is that one again.
     val lastPick = remember(request) { mutableStateMapOf<Int, String>() }
 
+    // Several of the same card (a copy, a token copy, two of them): each one triggers, so each row says which and how many.
+    fun sameSource(index: Int, t: EtbTrigger): String {
+        val same = request.triggers.withIndex().filter { it.value.source == t.source && it.value.text == t.text }
+        if (same.size < 2) return ""
+        val src = state.battlefield.firstOrNull { it.id == t.sourceId }
+        val kind = when {
+            src?.isToken == true -> "token"
+            src?.original != null -> "copy"
+            else -> null
+        }
+        return " (" + listOfNotNull(kind, "${same.indexOfFirst { it.index == index } + 1} of ${same.size}").joinToString(", ") + ")"
+    }
+
+    // The same trigger from several copies, none done yet, that can all be done the same way: one button for all.
+    val groups = request.triggers.withIndex()
+        .filter { (i, t) -> (used[i] ?: 0) == 0 && Etb.sameForAll(t) }
+        .groupBy { (_, t) -> Triple(t.source, t.text, t.actions) }
+        .values.filter { it.size > 1 }
+        .map { members -> members.map { it.index } }
+    // A group waiting on its one pick: who's in it and what's left to do.
+    var groupPicking by remember(request) { mutableStateOf<Pair<List<Int>, List<EtbAction>>?>(null) }
+
+    /** Do [chosen] for every trigger in [members], asking once for a pick and using it for all. */
+    fun runGroup(members: List<Int>, chosen: List<EtbAction>, picked: String? = null) {
+        chosen.forEachIndexed { i, a ->
+            val id = if (i == 0) picked else null
+            if (id == null && (Etb.needsCreature(a) || Etb.needsPlayer(a, request.triggers[members.first()]))) {
+                groupPicking = members to chosen.drop(i)
+                return
+            }
+            members.forEach { m -> val t = request.triggers[m]; repeat(t.times) { onAction(t, a, id) } }
+        }
+        groupPicking = null
+        members.forEach { m ->
+            val t = request.triggers[m]
+            repeat(t.times) { t.actions.filter { it.kind == EtbKind.COUNT_RESOLUTION && it !in chosen }.forEach { onAction(t, it, null) } }
+            used[m] = t.times
+        }
+    }
+
     // It resolved: an ability that counts its resolutions counts this one, whichever buttons did it.
     fun counts(trigger: EtbTrigger, actions: List<EtbAction>): List<EtbAction> =
         trigger.actions.filter { it.kind == EtbKind.COUNT_RESOLUTION && it !in actions } + actions
@@ -129,6 +170,33 @@ fun EtbDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 request.note?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+                groups.forEach { members ->
+                    val first = request.triggers[members.first()]
+                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("${first.source}: ${members.size} triggers", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                            val pending = groupPicking
+                            if (pending != null && pending.first == members) {
+                                PickRow(
+                                    state,
+                                    pending.second.first(),
+                                    first.sourceId,
+                                    onPick = { id -> runGroup(members, pending.second, id) },
+                                    onCancel = { groupPicking = null },
+                                )
+                            } else {
+                                val showing = Etb.shown(first.actions)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    showing.forEach { a ->
+                                        AssistChip(onClick = { runGroup(members, listOf(a)) }, label = { ManaText("All ${members.size}: " + Etb.label(a, first, entering)) })
+                                    }
+                                    if (showing.size > 1) AssistChip(onClick = { runGroup(members, first.actions.filter { it.kind != EtbKind.COUNT_RESOLUTION }) }, label = { Text("All ${members.size}: all of it", fontWeight = FontWeight.Bold) })
+                                }
+                                Text("One pick for all of them, or do each one below.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
                 request.triggers.forEachIndexed { index, t ->
                     val done = used[index] ?: 0
                     val left = t.times - done
@@ -139,7 +207,7 @@ fun EtbDialog(
                     ) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(t.source, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                Text(t.source + sameSource(index, t), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                 val status = listOfNotNull(
                                     if (t.times > 1) "×${t.times}" else null,
                                     if (t.optional) "you may" else null,
@@ -318,7 +386,7 @@ private fun PickRow(
         Etb.needsOpponent(action) -> state.players.filter { !it.isMe && !it.isDeadByRules }.map { it.id to "${it.name} (${it.life})" }
         Etb.needsManaChoice(action) -> action.manaChoices.map { it.first to it.first }
         Etb.needsPermanent(action) -> action.animate?.let { spec -> Animate.targets(state, spec).map { it.id to it.name } }.orEmpty()
-        else -> Etb.pickable(state, action, sourceId).map { it.id to it.name }
+        else -> Etb.pickable(state, action, sourceId).let { options -> PickLabels.all(options).let { names -> options.map { it.id to (names[it.id] ?: it.name) } } }
     }
     Text(
         when {

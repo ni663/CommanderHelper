@@ -56,6 +56,9 @@ enum class EventKind {
 
     /** You proliferated (Ezuri, Stalker of Spheres, "whenever you proliferate"). */
     PROLIFERATED,
+
+    /** You drew a card; [GameEvent.amount] is which card this turn (Psychosis Crawler, "your second card each turn"). */
+    DREW,
 }
 
 /**
@@ -122,8 +125,18 @@ object Events {
             EventKind.OPPONENT_CAST -> opponentCast.containsMatchIn(h)
             EventKind.EXPLORED -> exploredFits(h, event, src)
             EventKind.PROLIFERATED -> Regex("""whenever you proliferate\b""").containsMatchIn(h)
+            EventKind.DREW -> drewFits(h, event)
             EventKind.CREATED_TOKENS -> Regex("""whenever you create (?:a|one or more|your first)? ?tokens?|whenever you create or sacrifice a token|tokens? (?:you control )?(?:are|is) created""").containsMatchIn(h)
         }
+    }
+
+    private val drewLine = Regex("""whenever (?:you|a player|each player) draws? (?:a card|one or more cards|cards?|your (\w+) card each turn)\b""")
+
+    /** "Whenever you draw a card", "whenever you draw your second card each turn" ([GameEvent.amount] is which card). */
+    private fun drewFits(h: String, event: GameEvent): Boolean {
+        val m = drewLine.find(h) ?: return false
+        val nth = m.groupValues[1]
+        return nth.isEmpty() || ordinals[nth] == event.amount
     }
 
     private val explored = Regex("""whenever (.+?) explores(?: an? (land|nonland) card)?(?:$|,)""")
@@ -304,6 +317,7 @@ object Events {
             }
             EventKind.DEALT_DAMAGE -> listOf("DamageDone", "DamageDoneOnce").map { ScriptEvent(it, cards, amount = e.amount, toPlayer = false) }
             EventKind.PROLIFERATED -> listOf(ScriptEvent("Proliferate", playerId = me))
+            EventKind.DREW -> listOf(ScriptEvent("Drawn", playerId = me, amount = e.amount))
             EventKind.EXPLORED -> {
                 // An unnamed card is only known to be a land or not.
                 val revealed = e.revealed ?: e.how?.let { Permanent(name = "Revealed card", typeLine = if (it == "land") "Land" else "") }
@@ -329,6 +343,7 @@ object Events {
             EventKind.DEALT_DAMAGE -> "$names was dealt ${e.amount} damage"
             EventKind.OPPONENT_CAST -> "An opponent cast a spell (their number ${e.spellNumber} this turn)"
             EventKind.PROLIFERATED -> "You proliferated"
+            EventKind.DREW -> "You drew a card (your card number ${e.amount} this turn)"
             EventKind.EXPLORED -> "$names explored" + ((e.revealed?.name ?: e.how?.let { "a $it card" })?.let { " ($it)" } ?: "")
         }
     }

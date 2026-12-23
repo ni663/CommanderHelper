@@ -22,6 +22,8 @@ object GameRules {
         }
         val first = firstSeat.coerceIn(0, (players.size - 1).coerceAtLeast(0))
         return GameState(
+            // Seven cards; going first in a multiplayer game, you draw on your first turn too (CR 103.8).
+            handUnseen = if (first == mine && players.size > 2) 8 else 7,
             activeSeat = first,
             firstPlayerId = players.getOrNull(first)?.id,
             deckId = deck?.id,
@@ -218,8 +220,8 @@ object GameRules {
             opponentSpells = 0,
             resolvedThisTurn = emptyMap(),
         )
-        // Your turn starts: suspended cards lose a time counter.
-        return if (state.players[next].isMe) CastLater.startOfMyTurn(passed) else passed
+        // Your turn starts: suspended cards lose a time counter. The turn's summary, and your draw.
+        return TurnTracker.pass(state, if (state.players[next].isMe) CastLater.startOfMyTurn(passed) else passed)
     }
 
     fun setActive(state: GameState, seat: Int): GameState =

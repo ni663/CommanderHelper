@@ -667,6 +667,7 @@ object Etb {
     /** "Until end of turn, X gets +1/+1 and gains lifelink" read as "X gets +1/+1 and gains lifelink until end of turn". */
     private fun durationLast(effect: String): String =
         durationFirst.replace(effect) { m -> m.groupValues[1] + m.groupValues[3].replaceFirstChar { it.uppercase() } + " until " + m.groupValues[2] }
+    private val losesLife = Regex("""\bloses? (?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x|that much) life""", RegexOption.IGNORE_CASE)
     private val targetLoses = Regex("""(?:target (?:player|opponent)|that player|(?:the )?defending player) loses (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x) life""", RegexOption.IGNORE_CASE)
     /** "You gain life equal to your devotion to white", "add an amount of {G} equal to your devotion to green". */
     private val gainEqual = Regex("""\byou (?:may )?gain life equal to ([^.]+)""", RegexOption.IGNORE_CASE)
@@ -1201,10 +1202,16 @@ object Etb {
             EtbKind.GAIN_LIFE -> "You gain ${amountText(a)} life"
             EtbKind.LOSE_LIFE -> "You lose ${amountText(a)} life"
             EtbKind.OPPONENTS_LOSE -> "Each opponent loses ${amountText(a)} life"
-            EtbKind.DAMAGE_OPPONENT -> "${amountText(a)} damage to " + when {
-                trigger.playerId != null -> "that player"
-                a.anyTarget -> "any target (a player you pick)"
-                else -> "an opponent you pick"
+            EtbKind.DAMAGE_OPPONENT -> {
+                val who = when {
+                    trigger.playerId != null -> "that player"
+                    a.anyTarget -> "any target (a player you pick)"
+                    else -> "an opponent you pick"
+                }
+                // "Target opponent loses 1 life" isn't damage: it says so (lifelink and "dealt damage" don't apply).
+                val line = trigger.text.substringBefore('\n')
+                if (losesLife.containsMatchIn(line) && !line.contains("damage", ignoreCase = true)) "${who.replaceFirstChar { it.uppercase() }} loses ${amountText(a)} life"
+                else "${amountText(a)} damage to $who"
             }
             EtbKind.PLAYER_COUNTER -> {
                 val kind = runCatching { PlayerCounter.valueOf(a.counterType) }.getOrNull()
@@ -1407,6 +1414,17 @@ object Etb {
     fun needsPlayer(a: EtbAction, t: EtbTrigger): Boolean = needsOpponent(a) && t.playerId == null
     /** "Target land you control becomes a creature": pick which permanent. */
     fun needsPermanent(a: EtbAction): Boolean = a.kind == EtbKind.ANIMATE && a.who == EtbWho.TARGET
+
+    /**
+     * Copies of one trigger can all be done with one tap: no choice of mode, no "you may", no copy,
+     * nothing asked one at a time, and at most one pick (a creature or a player), used for all.
+     */
+    fun sameForAll(t: EtbTrigger): Boolean {
+        val shown = shown(t.actions)
+        if (shown.isEmpty() || t.modes.isNotEmpty() || t.optional || t.makesCopy || t.confirm || t.ask) return false
+        if (shown.any { it.many || it.nth > 0 || it.sameTarget || needsManaChoice(it) || needsPermanent(it) }) return false
+        return shown.drop(1).none { needsCreature(it) || needsPlayer(it, t) }
+    }
     fun needsManaChoice(a: EtbAction): Boolean = a.kind == EtbKind.MANA && a.manaChoices.size > 1
 
     fun manaLabel(m: Map<ManaType, Int>): String = m.entries.joinToString("") { (t, n) ->

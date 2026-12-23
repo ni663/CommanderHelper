@@ -251,6 +251,13 @@ fun AttackDialog(
                             assign = split.mapNotNull { (id, to) -> able.firstOrNull { it.id == id }?.let { p -> at(p, to)?.let { id to it } } }.toMap()
                         }, label = { Text("Split evenly") })
                     }
+                    // Last time's attack again: the same creatures at the same players.
+                    val again = remember(state) { Combat.repeat(state, able, opponentIds, lane) }
+                    if (again.isNotEmpty()) {
+                        AssistChip(onClick = {
+                            assign = again.mapNotNull { (id, to) -> able.firstOrNull { it.id == id }?.let { p -> at(p, to)?.let { id to it } } }.toMap()
+                        }, label = { Text("Same as last time (${again.size})") })
+                    }
                     if (assign.isNotEmpty()) AssistChip(onClick = { assign = emptyMap() }, label = { Text("Clear") })
                 }
 

@@ -398,6 +398,16 @@ private fun BattlefieldSection(s: AppSettings, set: ((AppSettings) -> AppSetting
         "When you control two legendary permanents with the same name (a token copy of a legend, a second copy of it), ask which one to keep. The other goes to the graveyard, with its dies triggers; a token stops existing. Mirror Gallery and the like turn it off.",
         s.legendRuleCheck,
     ) { on -> set { it.copy(legendRuleCheck = on) } }
+    Toggle(
+        "Hand tracker",
+        "A Hand square beside Pass turn: how many cards are in your hand, Draw (with your \"whenever you draw\" triggers) and Discard, and this turn's spells. Your draw step draws by itself, and a card played from the deck list leaves your hand.",
+        s.handTracker,
+    ) { on -> set { it.copy(handTracker = on) } }
+    Toggle(
+        "Turn summary",
+        "When your turn ends, a card at the top shows what happened: life lost and gained by each player, creatures that died, tokens made, your spells, and cards drawn. The game menu's Last turn shows any player's.",
+        s.turnSummary,
+    ) { on -> set { it.copy(turnSummary = on) } }
     HorizontalDivider()
     Toggle("Card pictures", "Art thumbnails on the battlefield and in the zones.", s.cardArt) { on -> set { it.copy(cardArt = on) } }
     HorizontalDivider()
@@ -955,6 +965,16 @@ private fun Choice(
 @Suppress("SpellCheckingInspection")
 private object ReleaseNotes {
     val latest: List<Pair<String, List<String>>> = listOf(
+        "3.24.0" to listOf(
+            "Hand square beside Pass turn: your hand size, Draw (with \"whenever you draw\" triggers), Discard, and this turn's spells",
+            "After your turn, a summary: life, deaths, tokens, spells, draws (game menu > Last turn for any player's)",
+            "Attack: Same as last time; several copies of one trigger: one button and one pick for all",
+        ),
+        "3.23.1" to listOf(
+            "Picking what to sacrifice, tap or target shows which is tapped, attacking or attacked, a token or a copy",
+            "Several copies of one card each trigger: their rows say token, copy and \"1 of 2\"",
+            "\"Target opponent loses 1 life\" now reads as life loss, not damage",
+        ),
         "3.23.0" to listOf(
             "Commander damage has its own screen: one tap from the Players tab, every life tile, and full screen",
             "Life history one tap away too, for everyone or one player (tap \"this turn\" on a tile)",

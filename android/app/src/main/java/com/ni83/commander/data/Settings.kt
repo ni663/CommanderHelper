@@ -103,6 +103,10 @@ data class AppSettings(
     val autoCopyTriggers: Boolean = true,
     /** Two legendary permanents with the same name: ask which one to keep (CR 704.5j). */
     val legendRuleCheck: Boolean = true,
+    /** The Hand square: your hand's size, Draw with its triggers, this turn's spells. */
+    val handTracker: Boolean = true,
+    /** After your turn, a card at the top with what happened (life, deaths, tokens, spells, draws). */
+    val turnSummary: Boolean = true,
     /** Deck screen: Archidekt's numbers for the deck (bracket, salt, price, legality) under the commander. */
     val deckStats: Boolean = true,
     /** Estimated price from "tcg" (TCGplayer), "ck" (Card Kingdom), or "cm" (Cardmarket). */

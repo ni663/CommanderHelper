@@ -40,6 +40,7 @@ import com.ni83.commander.game.Counters
 import com.ni83.commander.game.Etb
 import com.ni83.commander.game.GameState
 import com.ni83.commander.game.Permanent
+import com.ni83.commander.game.PickLabels
 
 /** A permanent's activated abilities, for its card sheet. */
 @Composable
@@ -110,36 +111,39 @@ fun AbilityDialog(
                 }
                 if (sac != null && !sac.self) {
                     val options = Activated.sacrificeOptions(state, p, sac)
+                    val names = PickLabels.all(options)
                     Text("Sacrifice ${if (sac.count > 1) "${sac.count}: " else ""}${sac.what}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         options.forEach { o ->
                             val on = o.id in sacrifice
                             FilterChip(selected = on, onClick = {
                                 sacrifice = if (on) sacrifice - o.id else if (sac.count == 1) listOf(o.id) else (sacrifice + o.id).takeLast(sac.count)
-                            }, label = { Text(o.name + if (o.isToken) " (token)" else "") })
+                            }, label = { Text(names[o.id] ?: o.name) })
                         }
                     }
                 }
                 if (cost.crew > 0) {
                     val options = Activated.crewOptions(state, p)
+                    val names = PickLabels.all(options.map { it.first })
                     val total = options.filter { it.first.id in tapped }.sumOf { it.second }
                     Text("Crew ${cost.crew}: tap creatures with total power ${cost.crew} or more ($total picked)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         options.forEach { (o, power) ->
                             val on = o.id in tapped
-                            FilterChip(selected = on, onClick = { tapped = if (on) tapped - o.id else tapped + o.id }, label = { Text("${o.name} ($power)") })
+                            FilterChip(selected = on, onClick = { tapped = if (on) tapped - o.id else tapped + o.id }, label = { Text("${names[o.id] ?: o.name} · power $power") })
                         }
                     }
                 }
                 cost.tapOthers?.let { (what, n) ->
                     val options = Activated.tapOptions(state, p, what)
+                    val names = PickLabels.all(options)
                     Text("Tap $n untapped $what", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         options.forEach { o ->
                             val on = o.id in tapped
                             FilterChip(selected = on, onClick = {
                                 tapped = if (on) tapped - o.id else (tapped + o.id).takeLast(n)
-                            }, label = { Text(o.name) })
+                            }, label = { Text(names[o.id] ?: o.name) })
                         }
                     }
                 }
@@ -163,8 +167,9 @@ fun AbilityDialog(
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         // Equip and Station: what it can use ("Halfling you control", an untapped creature); else what the effect can pick ("untap target land"), or any creature (pumps).
-                        (if (ability.attachTo != null) Activated.attachOptions(state, p, ability) else ability.parts.mapNotNull { it.etb }.firstOrNull { Etb.needsCreature(it) }?.let { Etb.pickable(state, it, p.id) } ?: state.battlefield.filter { it.isCreature })
-                            .forEach { o -> FilterChip(selected = target == o.id, onClick = { target = o.id }, label = { Text(o.name) }) }
+                        val options = if (ability.attachTo != null) Activated.attachOptions(state, p, ability) else ability.parts.mapNotNull { it.etb }.firstOrNull { Etb.needsCreature(it) }?.let { Etb.pickable(state, it, p.id) } ?: state.battlefield.filter { it.isCreature }
+                        val names = PickLabels.all(options)
+                        options.forEach { o -> FilterChip(selected = target == o.id, onClick = { target = o.id }, label = { Text(names[o.id] ?: o.name) }) }
                     }
                 }
                 ability.animateTarget?.let { spec ->

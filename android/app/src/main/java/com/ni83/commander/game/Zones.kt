@@ -112,9 +112,10 @@ object Zones {
     }
 
     /** Sacrificed, destroyed, exiled, bounced, or sent to the command zone. Tokens just cease to exist. */
-    fun fromBattlefield(state: GameState, permanentId: String, to: Zone): GameState {
+    fun fromBattlefield(state: GameState, permanentId: String, to: Zone, died: Boolean = to == Zone.GRAVEYARD): GameState {
         val p = state.battlefield.firstOrNull { it.id == permanentId } ?: return state
         var remaining = state.copy(battlefield = state.battlefield.filter { it.id != permanentId })
+        if (died) remaining = TurnTracker.died(remaining, p)
         // A melded permanent: both cards go there.
         if (p.meldParts.isNotEmpty()) remaining = withList(remaining, to, list(remaining, to) + p.meldParts.map { it.copy(id = java.util.UUID.randomUUID().toString()) })
         // The card keeps the permanent's id, so "return it" in its dies and leaves triggers finds it there.

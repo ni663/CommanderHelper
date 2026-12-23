@@ -279,6 +279,9 @@ fun GameDock(
     /** Spells this turn, yours and opponents'; null hides the square. */
     spells: Pair<Int, Int>? = null,
     onOpponentCast: () -> Unit = {},
+    /** Cards in your hand; null hides the square. */
+    hand: Int? = null,
+    onHand: () -> Unit = {},
 ) {
     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
         Row(
@@ -294,6 +297,11 @@ fun GameDock(
             if (showProliferate) {
                 DockSquare(label = "Prolif.", highlight = false, description = "Proliferate", onClick = onProliferate) {
                     Text("+", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (hand != null) {
+                DockSquare(label = "Hand", highlight = false, description = "Hand, $hand cards", onClick = onHand) {
+                    Text("$hand", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
             }
             if (spells != null) {
@@ -1137,7 +1145,12 @@ private fun BoardCard(
                 }
                 val notes = listOfNotNull(
                     colorChangeNote(changed),
-                    if (p.tapped) "Tapped" else null,
+                    when {
+                        p.attacking -> if (p.tapped) "Tapped, attacking" else "Attacking"
+                        p.attackedThisTurn -> if (p.tapped) "Tapped, attacked" else "Attacked"
+                        p.tapped -> "Tapped"
+                        else -> null
+                    },
                     attachedToName?.let { "On $it" },
                     Copies.label(p),
                     p.xPaid?.let { "X = $it" },
@@ -1422,7 +1435,7 @@ fun CardSheet(
             val status = listOfNotNull(
                 colorChangeNote(painted),
                 if (p.tapped) "Tapped" else null,
-                if (p.attacking) "Attacking" else null,
+                if (p.attacking) "Attacking" else if (p.attackedThisTurn) "Attacked this turn" else null,
                 Goad.describe(state, p),
                 if (p.sick && p.isCreature && stats?.keywords.orEmpty().none { Keywords.base(it) == "Haste" }) "Summoning sick" else null,
                 if (p.isToken) "Token" else null,

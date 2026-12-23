@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.ni83.commander.game.BoardWipe
 import com.ni83.commander.game.Etb
 import com.ni83.commander.game.GameState
+import com.ni83.commander.game.PickLabels
 import com.ni83.commander.game.WipeKind
 import com.ni83.commander.game.WipeOutcome
 import com.ni83.commander.game.WipeScope
@@ -97,6 +98,7 @@ fun WipeDialog(
                         if (sacrifice) "Pick ${spec.amount} (${picked.size} picked)" else "Pick what it hits (${picked.size})",
                         style = MaterialTheme.typography.labelMedium,
                     )
+                    val names = PickLabels.all(options)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         options.forEach { p ->
                             val on = p.id in picked
@@ -106,7 +108,7 @@ fun WipeDialog(
                                     sacrifice && picked.size >= spec.amount -> picked
                                     else -> picked + p.id
                                 }
-                            }, label = { Text(p.name + if (p.isToken) " (token)" else "") })
+                            }, label = { Text(names[p.id] ?: p.name) })
                         }
                     }
                 }

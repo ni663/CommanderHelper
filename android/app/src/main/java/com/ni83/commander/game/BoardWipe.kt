@@ -259,7 +259,7 @@ object BoardWipe {
                         else -> Zone.GRAVEYARD
                     }
                     val to = if (commandersHome && h.permanent.isCommander && h.permanent.original == null) Zone.COMMAND else zone
-                    st = Zones.fromBattlefield(st, id, to)
+                    st = Zones.fromBattlefield(st, id, to, died = zone == Zone.GRAVEYARD)
                 }
             }
         }

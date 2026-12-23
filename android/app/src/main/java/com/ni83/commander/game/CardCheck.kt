@@ -447,7 +447,7 @@ object CardCheck {
         EtbKind.GAIN_LIFE -> "you gain life"
         EtbKind.LOSE_LIFE -> "you lose life"
         EtbKind.OPPONENTS_LOSE -> "opponents lose life"
-        EtbKind.DAMAGE_OPPONENT -> "damage to an opponent"
+        EtbKind.DAMAGE_OPPONENT -> "damage or life loss for an opponent"
         EtbKind.PROLIFERATE -> "proliferate"
         EtbKind.MONARCH -> "monarch"
         EtbKind.INITIATIVE -> "initiative"

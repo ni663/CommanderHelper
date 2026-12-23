@@ -350,7 +350,7 @@ object ScriptTriggers {
     private val watchedModes = setOf(
         "ChangesZone", "ChangesZoneAll", "Attacks", "AttackerBlocked", "AttackerUnblocked", "Transformed", "Sacrificed", "TokenCreated",
         "Taps", "Untaps", "BecomesTarget", "CounterAdded", "CounterAddedOnce", "AttackersDeclared", "DamageDone", "DamageDoneOnce",
-        "Phase", "SpellCast", "LifeGained", "LifeLost", "TokenCreatedOnce", "Explores",
+        "Phase", "SpellCast", "LifeGained", "LifeLost", "TokenCreatedOnce", "Explores", "Drawn",
     )
 
     fun watched(mode: String): Boolean = mode in watchedModes
@@ -371,7 +371,7 @@ object ScriptTriggers {
         }
     }
 
-    private val once = setOf("AttackersDeclared", "ChangesZoneAll", "DamageDoneOnce", "CounterAddedOnce", "TokenCreatedOnce", "Phase", "SpellCast", "LifeGained", "LifeLost")
+    private val once = setOf("AttackersDeclared", "ChangesZoneAll", "DamageDoneOnce", "CounterAddedOnce", "TokenCreatedOnce", "Phase", "SpellCast", "LifeGained", "LifeLost", "Drawn")
 
     private val zoneNames = mapOf(
         Zone.GRAVEYARD to "Graveyard", Zone.EXILE to "Exile", Zone.HAND to "Hand", Zone.LIBRARY_TOP to "Library",
@@ -530,6 +530,16 @@ object ScriptTriggers {
             }
             "LifeGained", "LifeLost" -> listOf(null to ScriptMatch.player(p["ValidPlayer"] ?: "Player", e.playerId, ctx))
             "TokenCreatedOnce" -> listOf(null to ScriptMatch.player(p["ValidPlayer"] ?: "You", ctx.meId, ctx))
+            "Drawn" -> {
+                // Your draws only: "Number$ 2" is your second card this turn ([ScriptEvent.amount]).
+                p["Number"]?.toIntOrNull()?.let { if (it != e.amount) return emptyList() }
+                val who: Boolean? = p["ValidPlayer"].let { v -> if (v == null) true else ScriptMatch.player(v, e.playerId, ctx) }
+                val card: Boolean? = when (val v = p["ValidCard"] ?: "Card") {
+                    "Card", "Card.YouCtrl", "Card.YouOwn", "Permanent.YouCtrl" -> true
+                    else -> if (v.contains("Opp")) false else null
+                }
+                listOf(null to if (who == false || card == false) false else if (who == null || card == null) null else true)
+            }
             else -> emptyList()
         }
         if (t.type !in once) return result
