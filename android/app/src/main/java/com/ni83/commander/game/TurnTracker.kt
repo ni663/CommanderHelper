@@ -56,7 +56,7 @@ object TurnTracker {
             }
             TurnSummary(a.id, a.name, ending.turn, life, ending.turnLog, ending.opponentSpells)
         }
-        val fresh = passed.copy(turnLog = TurnLog(), lastTurn = summary ?: passed.lastTurn)
+        val fresh = TheirBoard.endOfTurn(passed.copy(turnLog = TurnLog(), lastTurn = summary ?: passed.lastTurn))
         return if (fresh.isMyTurn) draw(fresh) else fresh
     }
 

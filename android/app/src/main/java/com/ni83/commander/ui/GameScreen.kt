@@ -173,6 +173,7 @@ import com.ni83.commander.game.StaticEffects
 import com.ni83.commander.game.Step
 import com.ni83.commander.game.TableMarkers
 import com.ni83.commander.game.Tapping
+import com.ni83.commander.game.TheirBoard
 import com.ni83.commander.game.TokenCatalog
 import com.ni83.commander.game.TokenPlan
 import com.ni83.commander.game.TokenRules
@@ -1506,6 +1507,13 @@ fun GameScreen(
         fun applyEtb(request: EtbRequest, t: EtbTrigger, a: EtbAction, pickedId: String?) {
             // "If this is the fourth time this ability has resolved this turn": not this time.
             game.state.value?.let { st -> if (!Etb.nthReached(st, a, t)) return }
+            // On opponents' creatures (Toxrill, Archfiend of Ifnir): you say what they have, then it's done to those.
+            if (Etb.touchesTheirs(a) && (a.kind == EtbKind.COUNTERS || a.kind == EtbKind.PUMP)) {
+                val st = game.state.value ?: return
+                theirAsks = theirAsks + TheirAsk(t.source, a.copy(who = if (a.alsoTheirs) EtbWho.EACH_THEIRS else a.who, alsoTheirs = false), Etb.counted(st, a, t))
+                // "Each creature": yours get it as well.
+                if (!a.alsoTheirs) return
+            }
             when (a.kind) {
                 EtbKind.COUNT_RESOLUTION -> game.update(null) { Etb.apply(it, a, t, request.enteringId, null) }
                 EtbKind.MELD -> meldFrom(t.sourceId)
@@ -1714,6 +1722,19 @@ fun GameScreen(
             game.update(title) { TurnTracker.theirsDied(it, dead) }
             val triggers = Etb.opponentsDied(st, dead)
             if (triggers.isNotEmpty()) incoming = incoming + EtbRequest(title, "", "", triggers)
+        }
+
+        // Their tracked creatures at 0 toughness die (CR 704.5f), with your triggers for them: counters, -N/-N,
+        // Elesh Norn entering. Only going forward, not on undo.
+        LaunchedEffect(s.revision, s.startedAtMillis) {
+            val before = theirSnapshot
+            theirSnapshot = s.revision
+            if (before == null || s.revision <= before) return@LaunchedEffect
+            val dead = TheirBoard.dead(s)
+            if (dead.isEmpty()) return@LaunchedEffect
+            val perms = dead.map { TheirBoard.asDead(s, it) }
+            game.update(null) { TheirBoard.remove(it, dead.map { d -> d.id }) }
+            theirCreaturesDied(perms, if (perms.size == 1) "${perms.single().name} died (${perms.single().basePower}/0)" else "${perms.size} of opponents' creatures died")
         }
 
         // A removal spell's target: an opponent's (they gain or lose the life, make the token; a creature that
@@ -2090,6 +2111,7 @@ fun GameScreen(
                             DropdownMenuItem(text = { Text("Block...") }, onClick = { menuOpen = false; showBlock = true })
                             DropdownMenuItem(text = { Text("Removal or board wipe...") }, onClick = { menuOpen = false; wipeSpec = WipeSpec() })
                             DropdownMenuItem(text = { Text("Opponents' creatures died...") }, onClick = { menuOpen = false; showTheirDeaths = true })
+                            DropdownMenuItem(text = { Text("Their creatures (${s.theirBoard.size})") }, onClick = { menuOpen = false; showTheirBoard = true })
                             DropdownMenuItem(text = { Text("Turn order") }, onClick = { menuOpen = false; showTurnOrder = true })
                             DropdownMenuItem(text = { Text("Life history") }, onClick = { menuOpen = false; lifeHistoryFor = "" })
                             DropdownMenuItem(text = { Text("Last turn") }, onClick = { menuOpen = false; showLastTurn = true })
@@ -2532,10 +2554,39 @@ fun GameScreen(
                 onDismiss = { showAttack = false },
             )
         }
+        val theirAsk = theirAsks.firstOrNull()
+        if (theirAsk != null || showTheirBoard) {
+            TheirBoardDialog(
+                state = s,
+                ask = theirAsk,
+                onAdd = { owner, p, t, n, token ->
+                    val name = s.players.firstOrNull { it.id == owner }?.name ?: "Opponent"
+                    game.update("$name: $n × $p/$t" + if (token) " token" else "") { TheirBoard.add(it, owner, p, t, n, token) }
+                },
+                onRemove = { id -> game.update(null) { TheirBoard.remove(it, listOf(id)) } },
+                onDied = { id ->
+                    s.theirBoard.firstOrNull { it.id == id }?.let { c ->
+                        val dead = TheirBoard.asDead(s, c)
+                        game.update(null) { TheirBoard.remove(it, listOf(id)) }
+                        theirCreaturesDied(listOf(dead), "${TheirBoard.label(s, c)} died")
+                    }
+                },
+                onApply = { ids ->
+                    theirAsk?.let { ask -> game.update("${ask.source}: ${ids.size} of their creatures") { theirAfter(it, ask, ids) } }
+                    theirAsks = theirAsks.drop(1)
+                },
+                onDismiss = { if (theirAsk != null) theirAsks = theirAsks.drop(1) else showTheirBoard = false },
+            )
+        }
+
         if (showTheirDeaths) {
             TheirDeathsDialog(
                 state = s,
-                onDone = { dead -> showTheirDeaths = false; theirCreaturesDied(dead, if (dead.size == 1) "An opponent's creature died" else "${dead.size} of opponents' creatures died") },
+                onDone = { dead, tracked ->
+                    showTheirDeaths = false
+                    if (tracked.isNotEmpty()) game.update(null) { TheirBoard.remove(it, tracked) }
+                    theirCreaturesDied(dead, if (dead.size == 1) "An opponent's creature died" else "${dead.size} of opponents' creatures died")
+                },
                 onDismiss = { showTheirDeaths = false },
             )
         }
@@ -3163,6 +3214,10 @@ private class GameScreenUi {
     var showDamage by mutableStateOf(false)
     var showBlock by mutableStateOf(false)
     var showTheirDeaths by mutableStateOf(false)
+    // Your effects waiting on what opponents' creatures there are, first one showing.
+    var theirAsks by mutableStateOf<List<TheirAsk>>(emptyList())
+    var showTheirBoard by mutableStateOf(false)
+    var theirSnapshot by mutableStateOf<Long?>(null)
     // A trigger puts a card onto the battlefield (Kaalia, Sneak Attack, reanimation): which card.
     var putRequest by mutableStateOf<PutRequest?>(null)
     var discoverRequest by mutableStateOf<DiscoverRequest?>(null)

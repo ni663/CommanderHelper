@@ -965,6 +965,11 @@ private fun Choice(
 @Suppress("SpellCheckingInspection")
 private object ReleaseNotes {
     val latest: List<Pair<String, List<String>>> = listOf(
+        "3.25.0" to listOf(
+            "Opponents' creatures: when your effect puts counters or -N/-N on theirs (Toxrill, Archfiend of Ifnir), say what they have (quick 1/1 tokens) and the app tracks them",
+            "Their tracked creatures at 0 toughness die, with your triggers for them (Toxrill's Slugs, Blood Artist)",
+            "Not your turn: adding a card shows only instants and flash (Show all to see everything)",
+        ),
         "3.24.0" to listOf(
             "Hand square beside Pass turn: your hand size, Draw (with \"whenever you draw\" triggers), Discard, and this turn's spells",
             "After your turn, a summary: life, deaths, tokens, spells, draws (game menu > Last turn for any player's)",

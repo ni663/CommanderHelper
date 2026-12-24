@@ -119,6 +119,13 @@ object ScriptEffects {
         }
     }
 
+    /** "Creature.OppCtrl", "Creature.YouDontCtrl": opponents' creatures, the ones the app tracks for them. */
+    private fun theirGroup(valid: String?): Boolean =
+        valid != null && valid.substringAfter('.', "").split('+').toSet().let { it == setOf("OppCtrl") || it == setOf("YouDontCtrl") } && valid.startsWith("Creature")
+
+    /** "Target creature an opponent controls" (counters, -N/-N): one of their tracked creatures. */
+    private fun theirTarget(p: ScriptParams): Boolean = theirGroup(p["ValidTgts"])
+
     /** Each of a group ("Creature.YouCtrl", "Creature.attacking+YouCtrl", "Creature.Other+YouCtrl"). Null: by hand. */
     private fun groupWho(valid: String?): EtbWho? {
         val v = valid ?: return null
@@ -622,7 +629,7 @@ object ScriptEffects {
                     val whose = when (p["Defined"]) { "You" -> "you"; "Player.Opponent" -> "opponents"; "Player" -> "all"; else -> "one" }
                     return done(EtbAction(EtbKind.PLAYER_COUNTER, amount = n, counterType = kind.name, whose = whose))
                 }
-                val who = permanentWho(p, defaultSelf = true) ?: return byHand
+                val who = (if (theirTarget(p)) EtbWho.TARGET_THEIRS else permanentWho(p, defaultSelf = true)) ?: return byHand
                 done(EtbAction(EtbKind.COUNTERS, who, n, ScriptMatch.counterKind(type)))
             }
             // Rad counters on players (Forge's Radiation): "each opponent gets two rad counters", "target player gets four".
@@ -660,8 +667,14 @@ object ScriptEffects {
             "PutCounterAll" -> {
                 val type = p["CounterType"] ?: return byHand
                 val n = amount(p["CounterNum"], face, ctx) ?: return byHand
-                val who = groupWho(p["ValidCards"]) ?: return byHand
-                done(EtbAction(EtbKind.COUNTERS, who, n, ScriptMatch.counterKind(type)))
+                val kind = ScriptMatch.counterKind(type)
+                when {
+                    // Toxrill, Archfiend of Ifnir: on opponents' creatures.
+                    theirGroup(p["ValidCards"]) -> done(EtbAction(EtbKind.COUNTERS, EtbWho.EACH_THEIRS, n, kind))
+                    // "Each creature" (Black Sun's Zenith): yours and theirs.
+                    p["ValidCards"] == "Creature" -> done(EtbAction(EtbKind.COUNTERS, EtbWho.EACH_YOURS, n, kind, alsoTheirs = true))
+                    else -> done(EtbAction(EtbKind.COUNTERS, groupWho(p["ValidCards"]) ?: return byHand, n, kind))
+                }
             }
             "MultiplyCounter" -> {
                 // "Defined$ Valid Creature.YouCtrl": each of a group.
@@ -687,14 +700,15 @@ object ScriptEffects {
                 specs.map { t -> EtbAction(EtbKind.TOKENS, amount = n, token = t.copy(entersTapped = t.entersTapped || tapped), attacking = attacking, enterTapped = tapped) } to others
             }
             "Pump" -> {
-                val who = permanentWho(p, defaultSelf = true) ?: return byHand
+                val who = (if (theirTarget(p)) EtbWho.TARGET_THEIRS else permanentWho(p, defaultSelf = true)) ?: return byHand
                 // "Target Zombie": only creatures of those types can be picked.
                 val types = p["ValidTgts"]?.takeIf { it.startsWith("Creature") && !it.contains(',') }?.let { targetSubtypes(it) }
                 pump(p, who, face, ctx, types) ?: byHand
             }
             "PumpAll" -> {
                 // "Zombies you control get +1/+1": each of yours of those types.
-                val (who, types) = groupWho(p["ValidCards"])?.let { it to null } ?: p["ValidCards"]?.let { exploreGroup(it) } ?: return byHand
+                val (who, types) = (if (theirGroup(p["ValidCards"])) EtbWho.EACH_THEIRS to null else null)
+                    ?: groupWho(p["ValidCards"])?.let { it to null } ?: p["ValidCards"]?.let { exploreGroup(it) } ?: return byHand
                 pump(p, who, face, ctx, types) ?: byHand
             }
             "Mana" -> {
@@ -868,7 +882,10 @@ object ScriptEffects {
         }
         val out = mutableListOf<EtbAction>()
         if (att != 0 || def != 0) out += EtbAction(EtbKind.PUMP, who, att, toughness = def, cardFilter = types, untilNextTurn = nextTurn)
-        if (keywords.isNotEmpty()) out += EtbAction(EtbKind.KEYWORDS, who, keywords = keywords, cardFilter = types, untilNextTurn = nextTurn)
-        return if (out.isEmpty()) null else out to rest
+        // Keywords on opponents' creatures aren't tracked: said in words.
+        val theirs = who == EtbWho.EACH_THEIRS || who == EtbWho.TARGET_THEIRS
+        if (keywords.isNotEmpty() && !theirs) out += EtbAction(EtbKind.KEYWORDS, who, keywords = keywords, cardFilter = types, untilNextTurn = nextTurn)
+        val said = if (theirs && keywords.isNotEmpty()) listOf("Their creatures: " + keywords.joinToString(", ").lowercase() + if (nextTurn) " until your next turn" else " until end of turn") else emptyList()
+        return if (out.isEmpty()) null else out to rest + said
     }
 }

@@ -72,7 +72,7 @@ object Explore {
             EtbWho.EACH_ATTACKING -> state.battlefield.filter { it.attacking && fitsFilter(it, a.cardFilter) }.map { it.id }
             EtbWho.EACH_OTHER_ATTACKING -> state.battlefield.filter { it.attacking && it.id != sourceId && fitsFilter(it, a.cardFilter) }.map { it.id }
             EtbWho.ATTACHED -> listOfNotNull(state.battlefield.firstOrNull { it.id == sourceId }?.attachedTo)
-            EtbWho.NONE -> emptyList()
+            EtbWho.EACH_THEIRS, EtbWho.TARGET_THEIRS, EtbWho.NONE -> emptyList()
         }
         val each = times.coerceAtLeast(0) * (1 shl doublers(state).size.coerceAtMost(4))
         return ids.flatMap { id -> List(each) { id } }

@@ -27,6 +27,10 @@ enum class EtbWho {
     TARGET_OTHER_ATTACKING,
     /** The creature this Aura or Equipment is attached to ("enchanted creature", "equipped creature"). */
     ATTACHED,
+    /** Each creature your opponents control (Toxrill, Archfiend of Ifnir): their tracked creatures. */
+    EACH_THEIRS,
+    /** A creature an opponent controls you pick ("target creature you don't control"): one of their tracked creatures. */
+    TARGET_THEIRS,
     NONE,
 }
 
@@ -96,6 +100,8 @@ data class EtbAction(
     val leastToughness: Boolean = false,
     /** A card brought back comes back with its other face up ("return it ... transformed"). */
     val transformed: Boolean = false,
+    /** EACH_YOURS that's really each creature (Black Sun's Zenith): opponents' tracked creatures get it too. */
+    val alsoTheirs: Boolean = false,
 )
 
 data class EtbMode(val text: String, val actions: List<EtbAction>)
@@ -512,7 +518,13 @@ object Etb {
         }
         // Amulet of Vigor: only what enters tapped.
         if (Regex("""\benters? tapped\b""").containsMatchIn(h) && !entering.tapped) return false
-        if (h.contains("an opponent controls") || h.contains("opponents control") || h.contains("under an opponent")) return false
+        // "A creature an opponent controls": an opponent's (from their tracked creatures, or ones you said died).
+        if (h.contains("an opponent controls") || h.contains("opponents control") || h.contains("under an opponent")) { if (!entering.theirs) return false }
+        // "Whenever a creature you don't control with a slime counter on it dies" (Toxrill): only with one.
+        Regex("""\bwith (?:a|an|one or more) ([+-]1/[+-]1|[a-z]+) counters? on it\b""").find(h)?.let { m ->
+            val kind = m.groupValues[1].let { if (it == "+1/+1") Counters.PLUS else if (it == "-1/-1") Counters.MINUS else it }
+            if ((entering.counters.entries.firstOrNull { it.key.equals(kind, true) }?.value ?: 0) <= 0) return false
+        }
         // Whose it is: "a creature you control" is never one on an opponent's side, "you don't control" never yours.
         if (Regex("""\byou (?:don't|do not) control\b""").containsMatchIn(h)) { if (!entering.theirs) return false } else if (Regex("""\byou control\b""").containsMatchIn(h) && entering.theirs) return false
         if ((h.contains("another") || h.contains(" other ")) && entering.id == src.id) return false
@@ -677,8 +689,20 @@ object Etb {
 
     private val targetCreature = Regex("""\btarget (?:[a-z-]+ )?creature""", RegexOption.IGNORE_CASE)
 
-    private fun whoOf(phrase: String, p: Permanent, ownTrigger: Boolean): EtbWho {
+    /** "you don't control", "your opponents control", "an opponent controls": their creatures. */
+    private val theirsPhrase = Regex("""\b(?:you don't control|your opponents control|an opponent controls|each opponent controls|target opponent controls|(?:the )?defending player controls|that player controls)\b""")
+
+    /** Only counters and -N/-N land on opponents' creatures the app tracks; anything else of theirs is by hand ([theirsOk] false). */
+    private fun whoOf(phrase: String, p: Permanent, ownTrigger: Boolean, theirsOk: Boolean = false): EtbWho {
         val w = phrase.trim().lowercase()
+        if (theirsPhrase.containsMatchIn(w)) {
+            return when {
+                !theirsOk -> EtbWho.NONE
+                w.contains("target") -> EtbWho.TARGET_THEIRS
+                w.startsWith("each") || w.startsWith("creatures") || w.startsWith("all") -> EtbWho.EACH_THEIRS
+                else -> EtbWho.NONE
+            }
+        }
         return when {
             w.startsWith("each other attacking") -> EtbWho.EACH_OTHER_ATTACKING
             w.startsWith("each attacking") || w == "each of them" -> EtbWho.EACH_ATTACKING
@@ -952,9 +976,11 @@ object Etb {
             if (isX && whereX == null) return@forEach
             // "them": whatever was named last. After "exile the top card of each library", it's the cards, not creatures (Pako).
             if (m.groupValues[3].equals("each of them", true) && aboutCards(effect.substring(0, m.range.first))) return@forEach
-            val who = whoOf(m.groupValues[3], p, ownTrigger)
+            val who = whoOf(m.groupValues[3], p, ownTrigger, theirsOk = true)
             val each = m.groupValues[4].trim().ifBlank { null }
-            if (who != EtbWho.NONE) out += EtbAction(EtbKind.COUNTERS, who, n, counterType(m.groupValues[2]), forEach = if (isX) whereX else each)
+            // "Each creature", "each other creature": yours and theirs (Black Sun's Zenith).
+            val everyone = m.groupValues[3].trim().lowercase().let { it == "each creature" || it == "each other creature" }
+            if (who != EtbWho.NONE) out += EtbAction(EtbKind.COUNTERS, who, n, counterType(m.groupValues[2]), forEach = if (isX) whereX else each, alsoTheirs = everyone)
         }
         val temporary = Regex("""(sacrifice|exile) (?:it|them|that token|those tokens) at the beginning of the next end step""", RegexOption.IGNORE_CASE)
             .find(effect)?.groupValues?.get(1)?.lowercase()
@@ -967,6 +993,8 @@ object Etb {
             val who = when {
                 // Another clause got caught in the subject ("creatures you control get +1/+1 and creatures your opponents control").
                 ptChange.containsMatchIn(subject) -> EtbWho.NONE
+                // "Creatures your opponents control get -1/-1 until end of turn": their tracked creatures.
+                theirsPhrase.containsMatchIn(subject) -> whoOf(subject, p, ownTrigger, theirsOk = true)
                 // "Creatures you control with flying", "of the chosen type": only some of them, left to you.
                 manyOf.containsMatchIn(subject) && someOnly.containsMatchIn(subject) -> EtbWho.NONE
                 // "Target Zombie", "Elves you control", "other attacking Knights you control".
@@ -1187,8 +1215,10 @@ object Etb {
             EtbWho.TARGET_ATTACKING -> "an attacking $kind you pick"
             EtbWho.TARGET_OTHER_ATTACKING -> "another attacking $kind you pick"
             EtbWho.ATTACHED -> "the creature it's attached to"
+            EtbWho.EACH_THEIRS -> "each $kind your opponents control"
+            EtbWho.TARGET_THEIRS -> "an opponent's $kind you pick"
             EtbWho.NONE -> "it"
-        }
+        }.let { if (a.alsoTheirs) "$it and each one your opponents control" else it }
         val type = if (a.counterType == Counters.PLUS) "+1/+1" else if (a.counterType == Counters.MINUS) "-1/-1" else a.counterType.lowercase()
         return when (a.kind) {
             EtbKind.COUNTERS -> if (a.many) "Put a $type counter on each of ${a.cardFilter ?: "any number of creatures"} you pick"
@@ -1373,6 +1403,9 @@ object Etb {
         return Learned.filterEngine(state, out, "${now.name} transformed", listOf(ScriptEvent("Transformed", listOf(now))))
     }
 
+    /** It lands on opponents' creatures: the screen asks what they have first ([TheirBoard]). */
+    fun touchesTheirs(a: EtbAction): Boolean = a.alsoTheirs || a.who == EtbWho.EACH_THEIRS || a.who == EtbWho.TARGET_THEIRS
+
     /** Needs a pick first: a creature (TARGET) or an opponent (damage). */
     fun needsCreature(a: EtbAction): Boolean =
         (a.who == EtbWho.TARGET || a.who == EtbWho.TARGET_ATTACKING || a.who == EtbWho.TARGET_OTHER_ATTACKING) &&
@@ -1443,7 +1476,7 @@ object Etb {
     }
 
     /** The action's amount, times what "where X is ..." / "for each ..." counts right now (by hand if the app can't see it). */
-    private fun counted(state: GameState, a: EtbAction, trigger: EtbTrigger): Int = a.forEach?.let { phrase ->
+    fun counted(state: GameState, a: EtbAction, trigger: EtbTrigger): Int = a.forEach?.let { phrase ->
         val src = state.battlefield.firstOrNull { it.id == trigger.sourceId } ?: Permanent(name = trigger.source)
         a.amount * Dynamic.count(phrase, src, state).value
     } ?: a.amount
@@ -1460,7 +1493,8 @@ object Etb {
             EtbWho.EACH_ATTACKING -> state.battlefield.filter { it.attacking && typed(it) }.map { it.id }
             EtbWho.EACH_OTHER_ATTACKING -> state.battlefield.filter { it.attacking && it.id != trigger.sourceId && typed(it) }.map { it.id }
             EtbWho.ATTACHED -> listOfNotNull(state.battlefield.firstOrNull { it.id == trigger.sourceId }?.attachedTo)
-            EtbWho.NONE -> emptyList()
+            // Opponents' creatures: the screen asks what they have ([TheirBoard]).
+            EtbWho.EACH_THEIRS, EtbWho.TARGET_THEIRS, EtbWho.NONE -> emptyList()
         }
         val me = state.me
         // "If this is the fourth time ...": only then.
@@ -1893,7 +1927,7 @@ object Etb {
         if (t.ask || t.skipped != null) return false
         if (t.forceAuto) return canDoAlone(t)
         if (t.modes.isNotEmpty() || t.optional || t.makesCopy || !t.canApply || t.steps.isNotEmpty()) return false
-        if (t.actions.any { needsCreature(it) || needsPlayer(it, t) || needsManaChoice(it) || needsPermanent(it) || it.kind == EtbKind.COPY || it.kind == EtbKind.PUT_CARD || it.kind == EtbKind.DISCOVER || it.kind == EtbKind.RETURN_CARD || it.kind == EtbKind.EXPLORE || it.kind == EtbKind.MELD }) return false
+        if (t.actions.any { touchesTheirs(it) || needsCreature(it) || needsPlayer(it, t) || needsManaChoice(it) || needsPermanent(it) || it.kind == EtbKind.COPY || it.kind == EtbKind.PUT_CARD || it.kind == EtbKind.DISCOVER || it.kind == EtbKind.RETURN_CARD || it.kind == EtbKind.EXPLORE || it.kind == EtbKind.MELD }) return false
         if (t.actions.any { it.kind == EtbKind.SACRIFICE_TEMPORARY }) return true
         // The printed line only (not the AI's notes under it); a condition the board already checked isn't a reason to ask.
         val printed = t.text.substringBefore('\n')

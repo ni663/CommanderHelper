@@ -284,6 +284,8 @@ data class GameState(
     val turnLog: TurnLog = TurnLog(),
     /** The turn that just ended, summed up. */
     val lastTurn: TurnSummary? = null,
+    /** Opponents' creatures you're keeping track of (for -1/-1 counters, slime counters, -N/-N). */
+    val theirBoard: List<TheirCreature> = emptyList(),
 ) {
     val me: Player? get() = players.firstOrNull { it.isMe }
     val activePlayer: Player? get() = players.getOrNull(activeSeat)
@@ -320,6 +322,23 @@ data class TurnSummary(
     val life: List<LifeSum> = emptyList(),
     val log: TurnLog = TurnLog(),
     val opponentSpells: Int = 0,
+)
+
+/**
+ * An opponent's creature you said they have: its printed power and toughness, counters put on it,
+ * and changes until end of turn. What it is now is [TheirBoard.power] / [TheirBoard.toughness].
+ */
+@Serializable
+data class TheirCreature(
+    val id: String = UUID.randomUUID().toString(),
+    val ownerId: String,
+    val name: String = "",
+    val power: Int,
+    val toughness: Int,
+    val token: Boolean = false,
+    val counters: Map<String, Int> = emptyMap(),
+    val eotPower: Int = 0,
+    val eotToughness: Int = 0,
 )
 
 /** One attacker in your last attack and the player it attacked. */

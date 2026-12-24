@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,7 @@ import com.ni83.commander.game.CardSort
 import com.ni83.commander.game.CastLater
 import com.ni83.commander.game.ExileKind
 import com.ni83.commander.game.GameState
+import com.ni83.commander.game.InstantSpeed
 import com.ni83.commander.game.LibrarySort
 import com.ni83.commander.game.Spells
 import com.ni83.commander.game.XCost
@@ -92,9 +94,13 @@ fun DeckLibrary(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(CardKind.ALL.name) }
+    // Not your turn: only what you can cast now (instants, flash), unless you ask for everything.
+    var everything by rememberSaveable { mutableStateOf(false) }
+    val instantOnly = !state.isMyTurn && !everything
     val available: (DeckCard) -> Boolean = { (used[it.name] ?: 0) < it.quantity }
-    val all = remember(deck, used) {
-        deck.commanders.filter(available).map { it to true } + deck.cards.filter(available).map { it to false }
+    val all = remember(deck, used, instantOnly, state.battlefield) {
+        (deck.commanders.filter(available).map { it to true } + deck.cards.filter(available).map { it to false })
+            .filter { (card, _) -> !instantOnly || InstantSpeed.castable(card, state) }
     }
     val words = query.trim().lowercase().split(Regex("""\s+""")).filter { it.isNotBlank() }
     val found = all.filter { (card, _) -> matches(card, words) }
@@ -124,6 +130,17 @@ fun DeckLibrary(
         val kinds = CardKind.entries.mapNotNull { k ->
             val n = if (k == CardKind.ALL) found.size else counts[k] ?: 0
             if (k != CardKind.ALL && n == 0 && picked != k) null else k.name to "${k.label} $n"
+        }
+        if (!state.isMyTurn) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (instantOnly) "Not your turn: instants and flash only" else "Not your turn: showing everything",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { everything = !everything }) { Text(if (instantOnly) "Show all" else "Instants and flash") }
+            }
         }
         PickMenu("Show", kinds.firstOrNull { it.first == kind }?.second ?: picked.label, kinds, { kind = it }, Modifier.fillMaxWidth())
         SortMenus(sort, descending, onSort)
