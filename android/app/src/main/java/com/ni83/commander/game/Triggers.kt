@@ -41,7 +41,8 @@ data class Reminder(
  */
 object TriggerScanner {
 
-    private enum class Whose { MINE, ANY, OPPONENTS }
+    /** ENCHANTED: the turn of the player a Curse enchants ("at the beginning of enchanted player's upkeep"). */
+    private enum class Whose { MINE, ANY, OPPONENTS, ENCHANTED }
 
     private class Rule(val step: Step, val whose: Whose, pattern: String) {
         val regex = Regex(pattern, RegexOption.IGNORE_CASE)
@@ -68,6 +69,9 @@ object TriggerScanner {
         Rule(Step.END, Whose.MINE, "at the beginning of your end step"),
         Rule(Step.END, Whose.OPPONENTS, "at the beginning of each opponent's end step"),
         Rule(Step.END, Whose.ANY, "at the beginning of (each|each player's|the) end step"),
+        Rule(Step.UPKEEP, Whose.ENCHANTED, "at the beginning of (the )?enchanted player's upkeep"),
+        Rule(Step.DRAW, Whose.ENCHANTED, "at the beginning of (the )?enchanted player's draw step"),
+        Rule(Step.END, Whose.ENCHANTED, "at the beginning of (the )?enchanted player's end step"),
     )
 
     private val echo = Regex("""^echo\b""", RegexOption.IGNORE_CASE)
@@ -110,6 +114,8 @@ object TriggerScanner {
         Whose.MINE -> myTurn
         Whose.OPPONENTS -> !myTurn
         Whose.ANY -> true
+        // Checked against the Curse itself, in remindersFor.
+        Whose.ENCHANTED -> false
     }
 
     private fun isProliferate(text: String) = text.contains("proliferate", ignoreCase = true)
@@ -126,10 +132,16 @@ object TriggerScanner {
 
     fun remindersFor(state: GameState, step: Step): List<Reminder> {
         val myTurn = state.isMyTurn
-        val found = sources(state).flatMap { p ->
+        val active = state.activePlayer?.id
+        // Opponents' Curses on you trigger on your turn ("at the beginning of enchanted player's upkeep"): only those lines.
+        val cursesOnYou = Attachments.theirSources(state).filter { it.attachedPlayer != null && it.attachedPlayer == state.me?.id }
+        val found = (sources(state) + cursesOnYou).flatMap { p ->
             withRestOfAbility(p).filter { s ->
                 val first = s.split(sentenceBreak).first()
-                !(p.echoChecked && echo.containsMatchIn(first)) && rules.any { it.step == step && applies(it.whose, myTurn) && it.regex.containsMatchIn(first) }
+                !(p.echoChecked && echo.containsMatchIn(first)) && rules.any { r ->
+                    r.step == step && r.regex.containsMatchIn(first) &&
+                        (if (r.whose == Whose.ENCHANTED) p.attachedPlayer != null && p.attachedPlayer == active else p.controllerId == null && applies(r.whose, myTurn))
+                }
             }.map { Reminder(p.name, it, step, isProliferate(it)) }
         }.groupBy { it.key }.values.map { same ->
             // Two copies of a card (Metamorph copying Atraxa) trigger twice.

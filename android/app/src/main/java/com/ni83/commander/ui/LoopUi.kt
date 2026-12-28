@@ -69,7 +69,7 @@ fun LoopDialog(
                 }
                 if (info.token != null) {
                     Text(
-                        if (tokenRoom > 0) "Make ${info.token.label} tokens up to your limit: $tokenRoom more." else "You're at your token limit (Options > Battlefield).",
+                        if (tokenRoom > 0) "Make ${info.token.label} tokens up to your limit: $tokenRoom more." else "You're at your token limit (Options > Battlefield and cards).",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     if (tokenRoom > 0) OutlinedButton(onClick = onTokens, modifier = Modifier.fillMaxWidth()) { Text("Make $tokenRoom ${info.token.label}") }
@@ -78,7 +78,7 @@ fun LoopDialog(
                     OutlinedButton(onClick = onMana, modifier = Modifier.fillMaxWidth()) { Text("Fill the mana pool to the limit") }
                 }
                 Text(
-                    if (info.stopped) "It reached your stop-after count (Options > Battlefield)."
+                    if (info.stopped) "It reached your stop-after count (Options > Triggers and phases)."
                     else "Keep going asks for each trigger again and stops on its own after $stopAfter times.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

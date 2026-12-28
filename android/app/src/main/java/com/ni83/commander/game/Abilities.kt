@@ -243,8 +243,8 @@ object StaticEffects {
                 power = p,
                 toughness = t,
                 keywords = kws,
-                // Look the source up in the current state: what it is attached to changes.
-                applies = { target, st -> st.battlefield.firstOrNull { it.id == source.id }?.attachedTo == target.id },
+                // Look the source up in the current state: what it is attached to changes (an opponent's Aura too).
+                applies = { target, st -> Attachments.find(st, source.id)?.attachedTo == target.id },
                 note = extra,
             )
         }
@@ -373,7 +373,7 @@ object StaticEffects {
     fun subjectMatcher(subject: String, source: Permanent): ((Permanent, GameState) -> Boolean)? {
         val s = subject.lowercase().removePrefix("all ").removePrefix("each ").trim()
         if (s == "enchanted creature" || s == "equipped creature" || s == "enchanted permanent") {
-            return { target, st -> st.battlefield.firstOrNull { it.id == source.id }?.attachedTo == target.id }
+            return { target, st -> Attachments.find(st, source.id)?.attachedTo == target.id }
         }
         if (s == "this creature" || s == "~" || s.equals(source.name.substringBefore(',').lowercase(), true)) return { target, _ -> target.id == source.id }
         if (s.contains("opponents control")) return null
@@ -505,11 +505,12 @@ object StaticEffects {
             val meId = state.me?.id
             val emblems = state.emblems.filter { it.ownerId == meId }.map { Permanent(id = it.id, name = "Emblem: ${it.name}", oracleText = it.text) }
             // Each card's text reading, with its script (Forge) taking over the abilities it reads in full and filling in the rest.
+            // Opponents' Auras on your things count for what they say about what they enchant (Pacifism's -0/-0, Curse of Death's Hold).
             return (state.battlefield + emblems).flatMap { p ->
                 val read = effectsOf(p)
                 val scripted = ScriptStatics.continuous(state, p, read)
                 read.filterIndexed { i, _ -> i !in scripted.replaced } + scripted.effects
-            }
+            } + Attachments.theirSources(state).flatMap { effectsOf(it) }
         } finally {
             effectsDepth.set(depth)
         }

@@ -25,8 +25,10 @@ object TheirBoard {
 
     private fun change(state: GameState, c: TheirCreature): Pair<Int, Int> {
         val net = count(c, Counters.PLUS) - count(c, Counters.MINUS)
-        var p = net + c.eotPower
-        var t = net + c.eotToughness
+        // Your Auras on it and your Curses on its controller.
+        val (ap, at) = Attachments.onTheirs(state, c)
+        var p = net + c.eotPower + ap
+        var t = net + c.eotToughness + at
         statics(state).forEach { s ->
             val times = s.perCounter?.let { count(c, it) } ?: 1
             p += s.power * times
@@ -53,7 +55,12 @@ object TheirBoard {
     fun add(state: GameState, ownerId: String, power: Int, toughness: Int, count: Int = 1, token: Boolean = false, name: String = ""): GameState =
         state.copy(theirBoard = state.theirBoard + List(count.coerceAtLeast(0)) { TheirCreature(ownerId = ownerId, name = name.trim(), power = power, toughness = toughness, token = token) })
 
-    fun remove(state: GameState, ids: Collection<String>): GameState = state.copy(theirBoard = state.theirBoard.filter { it.id !in ids })
+    /** They're gone: and your Auras on them go to your graveyard (CR 704.5m). */
+    fun remove(state: GameState, ids: Collection<String>): GameState {
+        var s = state.copy(theirBoard = state.theirBoard.filter { it.id !in ids })
+        state.battlefield.filter { it.attachedTheirs != null && it.attachedTheirs in ids }.forEach { s = Zones.fromBattlefield(s, it.id, Zone.GRAVEYARD, died = false) }
+        return s
+    }
 
     /** Put [n] [kind] counters on each of [ids]. */
     fun counters(state: GameState, ids: Collection<String>, kind: String, n: Int): GameState =

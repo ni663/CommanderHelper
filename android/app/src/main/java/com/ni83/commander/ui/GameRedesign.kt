@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.ni83.commander.game.Animate
+import com.ni83.commander.game.Attachments
 import com.ni83.commander.game.BasicLands
 import com.ni83.commander.game.BoardEffects
 import com.ni83.commander.game.Choices
@@ -891,20 +892,20 @@ private data class BoardRow(val first: Permanent, val members: List<Permanent>) 
     val count: Int get() = members.size
 }
 
-private fun groupKey(p: Permanent): String? =
-    // Tokens, and basic lands (4 Swamps is one row; tapped ones are a row of their own).
-    if ((!p.isToken && BasicLands.of(p) == null) || p.attachedTo != null) null
+private fun groupKey(p: Permanent, groupBasics: Boolean): String? =
+    // Tokens, and basic lands (4 Swamps is one row; tapped ones are a row of their own) unless each is set to its own row.
+    if ((!p.isToken && (!groupBasics || BasicLands.of(p) == null)) || p.attachedTo != null) null
     // Same name isn't enough: Wurmcoil's deathtouch and lifelink Wurms, attacking or sick ones, stay apart.
     else listOf(
         p.name, p.tapped, p.counters, p.tempPower, p.tempToughness, p.nextTurnPower, p.nextTurnToughness, p.keywordsAdded, p.keywordsTurn, p.keywordsNextTurn, p.keywordsRemoved, p.copyOf, p.typeLine,
         p.oracleText, p.basePower, p.baseToughness, p.colors, p.attacking, p.sick, p.atEndStep, p.animated, p.goadedBy, p.gained, p.gainedTurn, p.addedTypes,
     ).joinToString("|")
 
-private fun rowsOf(list: List<Permanent>, expanded: Set<String>): List<BoardRow> {
+private fun rowsOf(list: List<Permanent>, expanded: Set<String>, groupBasics: Boolean): List<BoardRow> {
     val out = mutableListOf<BoardRow>()
     val groups = LinkedHashMap<String, MutableList<Permanent>>()
     for (p in list) {
-        val key = groupKey(p)
+        val key = groupKey(p, groupBasics)
         if (key == null || key in expanded) out += BoardRow(p, listOf(p))
         else groups.getOrPut(key) { mutableListOf() }.add(p)
     }
@@ -941,6 +942,8 @@ fun BattlefieldView(
     onBlock: () -> Unit = {},
     onTheirDeaths: () -> Unit = {},
     onBasics: () -> Unit = {},
+    /** Basic lands as one row per kind ("Swamp ×6"), or each on its own. */
+    groupBasics: Boolean = true,
 ) {
     var filter by rememberSaveable { mutableStateOf(BoardFilter.ALL.name) }
     // Something of yours triggers when an opponent's creature dies (Blood Artist, Black Market): a button for it.
@@ -1014,7 +1017,7 @@ fun BattlefieldView(
                     if (title == "Lands" && list.any { !it.tapped && BasicLands.of(it) != null }) FilterPill("Tap basics", selected = false) { onBasics() }
                 }
             }
-            items(rowsOf(list, expanded), key = { it.first.id }) { row ->
+            items(rowsOf(list, expanded, groupBasics), key = { it.first.id }) { row ->
                 val p = row.first
                 BoardCard(
                     p = p,
@@ -1023,13 +1026,13 @@ fun BattlefieldView(
                     stats = stats[p.id],
                     effect = BoardEffects.summarize(p, state),
                     canTap = Tapping.canTap(p, state),
-                    attachedToName = p.attachedTo?.let { names[it] },
+                    attachedToName = p.attachedTo?.let { names[it] } ?: Attachments.hostName(state, p),
                     state = state,
                     showArt = showArt,
                     artFor = artFor,
                     onClick = { onOpen(p) },
                     onLongClick = { onInfo(p) },
-                    onExpand = if (row.count > 1) ({ groupKey(p)?.let { expanded = expanded + it } }) else null,
+                    onExpand = if (row.count > 1) ({ groupKey(p, groupBasics)?.let { expanded = expanded + it } }) else null,
                     onTap = { onTap(p) },
                     onPlus = { addCounters(p.id, Counters.PLUS, 1, "${p.name} +1/+1 counter") },
                     onMinus = {
@@ -1152,6 +1155,8 @@ private fun BoardCard(
                         else -> null
                     },
                     attachedToName?.let { "On $it" },
+                    // Opponents' Auras on it: "Pacifism (Bob's)".
+                    Attachments.theirsOn(state, p.id).takeIf { it.isNotEmpty() }?.joinToString(", ") { "${it.name} (${Attachments.ownerName(state, it)}'s)" },
                     Copies.label(p),
                     p.xPaid?.let { "X = $it" },
                     Animate.label(p),
@@ -1361,6 +1366,7 @@ private fun ManualAnthem(state: GameState, update: Update) {
 fun CardSheet(
     p: Permanent,
     state: GameState,
+    groupBasics: Boolean,
     update: Update,
     showArt: Boolean,
     artFor: ArtLookup,
@@ -1400,7 +1406,7 @@ fun CardSheet(
     var more by remember { mutableStateOf(false) }
     var fullText by remember { mutableStateOf(false) }
     // Identical tokens shown as one card on the board: act on all of them at once.
-    val group = remember(state, p) { groupKey(p)?.let { key -> state.battlefield.filter { groupKey(it) == key }.map { it.id } }.orEmpty() }
+    val group = remember(state, p, groupBasics) { groupKey(p, groupBasics)?.let { key -> state.battlefield.filter { groupKey(it, groupBasics) == key }.map { it.id } }.orEmpty() }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(
@@ -1442,7 +1448,8 @@ fun CardSheet(
                 if (p.isCommander) "Commander" else null,
                 Animate.label(p),
                 if (Faces.canTransform(p) && p.faceIndex == 1) "Transformed" else null,
-                p.attachedTo?.let { host -> state.battlefield.firstOrNull { it.id == host }?.let { "On ${it.name}" } },
+                Attachments.hostName(state, p)?.let { "On $it" },
+                Attachments.theirsOn(state, p.id).takeIf { it.isNotEmpty() }?.joinToString(", ") { "${it.name} (${Attachments.ownerName(state, it)}'s)" },
                 p.atEndStep?.let { "Gone at end step" },
             )
             if (status.isNotEmpty()) {

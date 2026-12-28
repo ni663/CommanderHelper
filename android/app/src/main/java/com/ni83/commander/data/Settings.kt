@@ -103,6 +103,8 @@ data class AppSettings(
     val autoCopyTriggers: Boolean = true,
     /** Two legendary permanents with the same name: ask which one to keep (CR 704.5j). */
     val legendRuleCheck: Boolean = true,
+    /** Basic lands on the battlefield: one row per kind with a count ("Swamp ×6"), or each land on its own row. */
+    val groupBasics: Boolean = true,
     /** The Hand square: your hand's size, Draw with its triggers, this turn's spells. */
     val handTracker: Boolean = true,
     /** After your turn, a card at the top with what happened (life, deaths, tokens, spells, draws). */

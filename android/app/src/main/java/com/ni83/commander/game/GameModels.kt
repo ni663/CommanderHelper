@@ -99,6 +99,12 @@ data class Permanent(
     val colors: List<String> = emptyList(),
     /** For Auras and Equipment: the permanent this is attached to. */
     val attachedTo: String? = null,
+    /** An Aura enchanting a player (a Curse): that player's id. */
+    val attachedPlayer: String? = null,
+    /** Your Aura on an opponent's creature you're tracking ([TheirCreature.id]): Parasitic Impetus, Vow of Duty. */
+    val attachedTheirs: String? = null,
+    /** An opponent's Aura or Curse on you or your creature ([GameState.theirAuras]): whose it is. */
+    val controllerId: String? = null,
     /** Keyword abilities you added by hand: for good, or until end of turn. */
     val keywordsAdded: Set<String> = emptySet(),
     val keywordsTurn: Set<String> = emptySet(),
@@ -286,6 +292,8 @@ data class GameState(
     val lastTurn: TurnSummary? = null,
     /** Opponents' creatures you're keeping track of (for -1/-1 counters, slime counters, -N/-N). */
     val theirBoard: List<TheirCreature> = emptyList(),
+    /** Opponents' Auras and Curses on you or your creatures (Pacifism, Curse of the Pierced Heart): not yours, so never counted as yours. */
+    val theirAuras: List<Permanent> = emptyList(),
 ) {
     val me: Player? get() = players.firstOrNull { it.isMe }
     val activePlayer: Player? get() = players.getOrNull(activeSeat)

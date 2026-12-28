@@ -139,6 +139,8 @@ object Zones {
             if (!aura.isToken && !aura.theirs) s = s.copy(graveyard = s.graveyard + toZoneCard(aura).copy(id = aura.id))
             s = detachFrom(s, aura.id)
         }
+        // Opponents' Auras on it go to their graveyards.
+        if (s.theirAuras.any { it.attachedTo == hostId }) s = s.copy(theirAuras = s.theirAuras.filter { it.attachedTo != hostId })
         return s
     }
 

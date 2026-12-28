@@ -99,6 +99,7 @@ import com.ni83.commander.game.Activated
 import com.ni83.commander.game.ActivatedAbility
 import com.ni83.commander.game.Activation
 import com.ni83.commander.game.Animate
+import com.ni83.commander.game.Attachments
 import com.ni83.commander.game.Basic
 import com.ni83.commander.game.BasicLands
 import com.ni83.commander.game.BoardEffects
@@ -291,7 +292,7 @@ fun GameScreen(
         val sortLibrary: (CardSort, Boolean) -> Unit = { by, descending -> container.settings.update { it.copy(librarySort = by.name, librarySortDescending = descending) } }
 
         // Life full screen: the Players tab's button opens it, and so does turning the phone sideways
-        // (Options > Game). Leaving it holds until the phone turns again.
+        // (Options > Players and life). Leaving it holds until the phone turns again.
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         var fullChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
         LaunchedEffect(landscape) { fullChoice = null }
@@ -546,6 +547,8 @@ fun GameScreen(
             if (triggers.isNotEmpty()) incoming = incoming + EtbRequest(title, now.id, now.name, triggers)
             container.watch.notifyEntered(after, now)
             checkLegendRule()
+            // An Aura that isn't on anything yet: where it goes.
+            if (Attachments.needsHost(now)) attachAsk = now.id
         }
 
         fun copyFromReminder(text: String, source: String) {
@@ -618,11 +621,11 @@ fun GameScreen(
             val onField = game.state.value?.battlefield?.count { it.isToken } ?: 0
             val allowed = Limits.tokenCount(rawPlan.total, onField, perAction, appSettings.maxTokens)
             if (allowed <= 0) {
-                notify("Token limit reached (${appSettings.maxTokens} on the battlefield). Change it in Options > Battlefield.")
+                notify("Token limit reached (${appSettings.maxTokens} on the battlefield). Change it in Options > Battlefield and cards.")
                 return emptyList()
             }
             val plan = if (allowed < rawPlan.total) rawPlan.copy(total = allowed, reasons = rawPlan.reasons + "limited to $allowed of ${rawPlan.total}") else rawPlan
-            if (allowed < rawPlan.total) notify("Made $allowed of ${rawPlan.total} ${spec.label} (token limit, Options > Battlefield)")
+            if (allowed < rawPlan.total) notify("Made $allowed of ${rawPlan.total} ${spec.label} (token limit, Options > Battlefield and cards)")
             val tokens = List(plan.total) { GameRules.token(spec).copy(tapped = entersTapped || attacking, atEndStep = temporary, attacking = attacking, attackingId = if (attacking) defenderId ?: lastDefender else null) }
             val extraRoom = Limits.tokenCount(plan.extras.sumOf { it.second }, onField + plan.total, perAction, appSettings.maxTokens)
             var room = extraRoom
@@ -644,11 +647,11 @@ fun GameScreen(
             val onField = st.battlefield.count { it.isToken }
             val allowed = Limits.tokenCount(rawPlan.total, onField, appSettings.maxTokensPerAction, appSettings.maxTokens)
             if (allowed <= 0) {
-                notify("Token limit reached (${appSettings.maxTokens} on the battlefield). Change it in Options > Battlefield.")
+                notify("Token limit reached (${appSettings.maxTokens} on the battlefield). Change it in Options > Battlefield and cards.")
                 return emptyList()
             }
             val plan = if (allowed < rawPlan.total) rawPlan.copy(total = allowed, reasons = rawPlan.reasons + "limited to $allowed of ${rawPlan.total}") else rawPlan
-            if (allowed < rawPlan.total) notify("Made $allowed of ${rawPlan.total} copies of ${source.name} (token limit, Options > Battlefield)")
+            if (allowed < rawPlan.total) notify("Made $allowed of ${rawPlan.total} copies of ${source.name} (token limit, Options > Battlefield and cards)")
             val endStep = Regex("""(sacrifice|exile) (?:it|them|that token|those tokens) at the beginning of the next end step""", RegexOption.IGNORE_CASE)
                 .find(copierText.orEmpty())?.groupValues?.get(1)?.lowercase()
             val tokens = Copies.tokens(source, exceptions, plan.total).map { it.copy(atEndStep = endStep) }
@@ -1934,7 +1937,7 @@ fun GameScreen(
                 request.then?.invoke()
                 return
             }
-            // The same trigger coming back again and again this turn: an infinite combo (Options > Battlefield).
+            // The same trigger coming back again and again this turn: an infinite combo (Options > Triggers and phases).
             if (appSettings.loopRepeats > 0) {
                 val repeats = loopWatch.record(request.triggers, batch)
                 when {
@@ -2112,6 +2115,7 @@ fun GameScreen(
                             DropdownMenuItem(text = { Text("Removal or board wipe...") }, onClick = { menuOpen = false; wipeSpec = WipeSpec() })
                             DropdownMenuItem(text = { Text("Opponents' creatures died...") }, onClick = { menuOpen = false; showTheirDeaths = true })
                             DropdownMenuItem(text = { Text("Their creatures (${s.theirBoard.size})") }, onClick = { menuOpen = false; showTheirBoard = true })
+                            DropdownMenuItem(text = { Text("Their Auras and Curses (${s.theirAuras.size})") }, onClick = { menuOpen = false; showTheirAuras = true })
                             DropdownMenuItem(text = { Text("Turn order") }, onClick = { menuOpen = false; showTurnOrder = true })
                             DropdownMenuItem(text = { Text("Life history") }, onClick = { menuOpen = false; lifeHistoryFor = "" })
                             DropdownMenuItem(text = { Text("Last turn") }, onClick = { menuOpen = false; showLastTurn = true })
@@ -2254,6 +2258,7 @@ fun GameScreen(
                         onFullScreen = { fullChoice = true },
                     )
                     1 -> BattlefieldView(
+                        groupBasics = appSettings.groupBasics,
                         state = s,
                         update = game::update,
                         showArt = showArt,
@@ -2305,6 +2310,7 @@ fun GameScreen(
             CardSheet(
                 p = p,
                 state = s,
+                groupBasics = appSettings.groupBasics,
                 update = game::update,
                 showArt = appSettings.cardArt,
                 artFor = { name, sid -> container.cards.artFor(name, sid) },
@@ -2564,6 +2570,10 @@ fun GameScreen(
                     game.update("$name: $n × $p/$t" + if (token) " token" else "") { TheirBoard.add(it, owner, p, t, n, token) }
                 },
                 onRemove = { id -> game.update(null) { TheirBoard.remove(it, listOf(id)) } },
+                onAttacked = { id ->
+                    val triggers = Attachments.theirAttackTriggers(s, id)
+                    if (triggers.isNotEmpty()) incoming = incoming + EtbRequest("An opponent's creature attacked", "", "", triggers)
+                },
                 onDied = { id ->
                     s.theirBoard.firstOrNull { it.id == id }?.let { c ->
                         val dead = TheirBoard.asDead(s, c)
@@ -2576,6 +2586,41 @@ fun GameScreen(
                     theirAsks = theirAsks.drop(1)
                 },
                 onDismiss = { if (theirAsk != null) theirAsks = theirAsks.drop(1) else showTheirBoard = false },
+            )
+        }
+
+        attachAsk?.let { id ->
+            val aura = s.battlefield.firstOrNull { it.id == id }
+            if (aura == null || !Attachments.needsHost(aura)) attachAsk = null
+            else if (etbQueue.isEmpty() && incoming.isEmpty() && theirAsks.isEmpty() && !showTheirBoard) {
+                AttachOnEnterDialog(
+                    permanent = aura,
+                    state = s,
+                    onAttach = { target ->
+                        if (!target.none) {
+                            val after = Attachments.attach(s, id, target)
+                            game.update("${aura.name} on ${Attachments.hostName(after, after.battlefield.first { it.id == id })}") { Attachments.attach(it, id, target) }
+                            attachAsk = null
+                        }
+                    },
+                    onTheirCreatures = { showTheirBoard = true },
+                    onLater = { attachAsk = null },
+                )
+            }
+        }
+
+        if (showTheirAuras) {
+            TheirAurasDialog(
+                state = s,
+                searchNames = { q -> runCatching { container.cards.autocomplete(q) }.getOrDefault(emptyList()) },
+                fetchCard = { name -> runCatching { container.cards.cardByName(name).toDeckCard() }.getOrNull() },
+                onAdd = { card, owner, target ->
+                    val aura = GameRules.permanentFromCard(card)
+                    val st0 = Attachments.addTheirs(s, aura, owner, target)
+                    game.update("${s.players.firstOrNull { it.id == owner }?.name ?: "An opponent"}'s ${card.name} on ${Attachments.hostName(st0, st0.theirAuras.last())}") { Attachments.addTheirs(it, aura, owner, target) }
+                },
+                onRemove = { id -> game.update(null) { Attachments.removeTheirs(it, id) } },
+                onDismiss = { showTheirAuras = false },
             )
         }
 
@@ -3218,6 +3263,9 @@ private class GameScreenUi {
     var theirAsks by mutableStateOf<List<TheirAsk>>(emptyList())
     var showTheirBoard by mutableStateOf(false)
     var theirSnapshot by mutableStateOf<Long?>(null)
+    // An Aura that just entered, waiting for where it goes.
+    var attachAsk by mutableStateOf<String?>(null)
+    var showTheirAuras by mutableStateOf(false)
     // A trigger puts a card onto the battlefield (Kaalia, Sneak Attack, reanimation): which card.
     var putRequest by mutableStateOf<PutRequest?>(null)
     var discoverRequest by mutableStateOf<DiscoverRequest?>(null)
@@ -3452,9 +3500,9 @@ private fun PermanentEditorDialog(
                     stats = StaticEffects.compute(state)[p.id],
                     onChange = { log, f -> change(log, f) },
                 )
-                AttachSection(p, state) { hostId ->
-                    val host = state.battlefield.firstOrNull { it.id == hostId }
-                    change(if (host != null) "${p.name} attached to ${host.name}" else "${p.name} unattached") { it.copy(attachedTo = hostId) }
+                AttachSection(p, state) { target ->
+                    val on = Attachments.hostName(Attachments.attach(state, p.id, target), state.battlefield.first { it.id == p.id }.copy(attachedTo = target.creatureId, attachedPlayer = target.playerId, attachedTheirs = target.theirId))
+                    change(if (on != null) "${p.name} attached to $on" else "${p.name} unattached") { it.copy(attachedTo = target.creatureId, attachedPlayer = target.playerId, attachedTheirs = target.theirId) }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
 

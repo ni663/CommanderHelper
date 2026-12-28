@@ -719,7 +719,7 @@ fun BlockDialog(
                         }
                         // Landwalk: with a land it walks over on your side, nothing can block it.
                         val walked = Combat.walkedOver(state, a)
-                        val can = if (walked != null) emptyList() else mine.filter { Combat.cantBlock(it, stats[it.id], a) == null }
+                        val can = if (walked != null) emptyList() else mine.filter { Combat.cantBlock(it, stats[it.id], a, state) == null }
                         if (walked != null) {
                             val walk = a.keywords.first { Keywords.landwalkLand(it) != null }
                             Text("It can't be blocked: $walk, and you control ${walked.name}.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
@@ -747,7 +747,7 @@ fun BlockDialog(
                                 }
                             }
                         }
-                        mine.mapNotNull { b -> Combat.cantBlock(b, stats[b.id], a)?.takeIf { it != "not a creature" }?.let { "${b.name} ($it)" } }
+                        mine.mapNotNull { b -> Combat.cantBlock(b, stats[b.id], a, state)?.takeIf { it != "not a creature" }?.let { "${b.name} ($it)" } }
                             .takeIf { it.isNotEmpty() }
                             ?.let { Text("Can't block it: " + it.joinToString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         Combat.blockProblem(a, picked.size)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }

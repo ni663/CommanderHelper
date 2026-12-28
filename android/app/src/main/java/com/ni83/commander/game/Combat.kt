@@ -26,6 +26,8 @@ object Combat {
         if (p.attacking) return "already attacking"
         if (has(p, stats, "Defender") && (board == null || !attacksDespiteDefender(board, p))) return "defender"
         if (Regex("""\b(this creature|${Regex.escape(p.name.substringBefore(','))}) can't attack\b""", RegexOption.IGNORE_CASE).containsMatchIn(p.oracleText.orEmpty())) return "can't attack"
+        // An Aura on it: Pacifism, Arrest (an opponent's or yours).
+        board?.let { b -> Attachments.cantAttack(b, p)?.let { return "can't attack ($it)" } }
         if (p.sick && !has(p, stats, "Haste")) return "summoning sick"
         return null
     }
@@ -136,7 +138,9 @@ object Combat {
     fun attackTriggers(state: GameState, attackers: List<Permanent>): List<EtbTrigger> {
         val (board, typed) = StaticEffects.typed(state, attackers)
         val events = listOf(ScriptEvent("Attacks", typed), ScriptEvent("AttackersDeclared", typed, playerId = state.me?.id))
-        return Learned.filterEngine(state, attacksTriggers(board, typed), attackers.joinToString { it.name } + " attacked", events)
+        // Your Curses on the players you attacked (Curse of Disturbance): once each.
+        val cursed = Attachments.playerAttacked(state, attackers.mapNotNull { it.attackingId }.toSet())
+        return Learned.filterEngine(state, attacksTriggers(board, typed), attackers.joinToString { it.name } + " attacked", events) + cursed
     }
 
     private fun attacksTriggers(state: GameState, attackers: List<Permanent>): List<EtbTrigger> {
@@ -879,11 +883,12 @@ object Combat {
     )
 
     /** Why [blocker] can't block [attacker] (tapped, flying, "can't block"), or null if it can. */
-    fun cantBlock(blocker: Permanent, stats: Stats?, attacker: Incoming): String? = when {
+    fun cantBlock(blocker: Permanent, stats: Stats?, attacker: Incoming, board: GameState? = null): String? = when {
         !blocker.isCreature -> "not a creature"
         blocker.theirs -> "not yours"
         blocker.tapped -> "tapped"
         Regex("""\b(this creature|${Regex.escape(blocker.name.substringBefore(','))}) can't block\b""", RegexOption.IGNORE_CASE).containsMatchIn(blocker.oracleText.orEmpty()) -> "can't block"
+        board != null && Attachments.cantBlock(board, blocker) != null -> "can't block (${Attachments.cantBlock(board, blocker)})"
         attacker.has("Flying") && !has(blocker, stats, "Flying") && !has(blocker, stats, "Reach") -> "needs flying or reach"
         else -> null
     }

@@ -23,8 +23,8 @@ object StateRules {
             }
         }
         if (own) return true
-        return state.battlefield.any { src ->
-            src.attachedTo == p.id && Etb.lines(src).any { line -> noUntap.containsMatchIn(line) && !conditional.containsMatchIn(line) && attachedSubject.containsMatchIn(line) }
+        return Attachments.on(state, p.id).any { src ->
+            Etb.lines(src).any { line -> noUntap.containsMatchIn(line) && !conditional.containsMatchIn(line) && attachedSubject.containsMatchIn(line) }
         }
     }
 

@@ -504,6 +504,8 @@ object Etb {
         // "Whenever Grave Titan enters or attacks", "Whenever this creature enters": about itself only, not
         // whatever else enters (its own Zombie tokens would set it off again, forever).
         selfSubject.find(head)?.groupValues?.get(1)?.let { subject -> if (isSelfWord(subject, src)) return entering.id == src.id }
+        // "Whenever enchanted creature attacks" (Aqueous Form), "equipped creature": the one it's on.
+        if (Regex("""\b(?:enchanted|equipped) (?:creature|permanent)\b""", RegexOption.IGNORE_CASE).containsMatchIn(head)) return src.attachedTo != null && entering.id == src.attachedTo
         val h = head.lowercase()
         // "with power 4 or greater" (Garruk's Uprising, Elemental Bond, Temur Ascendancy), "toughness 2 or less".
         Regex("""with (power|toughness) (\d+) or (greater|more|less)""").find(h)?.let { m ->
@@ -680,7 +682,7 @@ object Etb {
     private fun durationLast(effect: String): String =
         durationFirst.replace(effect) { m -> m.groupValues[1] + m.groupValues[3].replaceFirstChar { it.uppercase() } + " until " + m.groupValues[2] }
     private val losesLife = Regex("""\bloses? (?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x|that much) life""", RegexOption.IGNORE_CASE)
-    private val targetLoses = Regex("""(?:target (?:player|opponent)|that player|(?:the )?defending player) loses (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x) life""", RegexOption.IGNORE_CASE)
+    private val targetLoses = Regex("""(?:target (?:player|opponent)|that player|enchanted player|its controller|(?:the )?defending player) loses (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+|x) life""", RegexOption.IGNORE_CASE)
     /** "You gain life equal to your devotion to white", "add an amount of {G} equal to your devotion to green". */
     private val gainEqual = Regex("""\byou (?:may )?gain life equal to ([^.]+)""", RegexOption.IGNORE_CASE)
     private val manaEqual = Regex("""\badd an amount of ((?:\{[WUBRGC]\})+) equal to ([^.]+)""", RegexOption.IGNORE_CASE)
@@ -1796,7 +1798,7 @@ object Etb {
      * get a one-tap "sacrifice them now".
      */
     fun stepTriggers(state: GameState, step: Step): List<EtbTrigger> {
-        val byName = TriggerScanner.sources(state).associateBy { it.name }
+        val byName = (TriggerScanner.sources(state) + Attachments.theirSources(state)).associateBy { it.name }
         // Attack, block, and combat damage triggers that combat itself brings up (Attack, Combat damage) come up
         // once, for what actually happened: not again as the step begins. The ones combat doesn't catch stay here.
         val caught = Combat.firedByCombat(state, step)
@@ -1817,6 +1819,8 @@ object Etb {
                 actions = if (src != null) actions(effect, src, ownTrigger = true) else emptyList(),
                 optional = effect.contains("you may", true),
                 times = times,
+                // A Curse's "that player": the one it enchants.
+                playerId = src?.attachedPlayer?.takeIf { r.text.contains("enchanted player", true) },
             )
         }.toMutableList()
         if (step == Step.END) {
